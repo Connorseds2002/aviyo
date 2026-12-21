@@ -14,7 +14,7 @@ const art = (file, ours) => {
   return existsSync(url) ? url : null;
 };
 export const ART = {
-  banner: art('email-logo.png', '../web/assets/email-logo.png'), // emails, 550x105
+  banner: art('email-logo.png', '../web/assets/email-logo.png'), // emails, 320x105
   share: art('og.png', '../web/assets/og.png'),                  // link previews, 1200x630
   square: art('logo-tail.png', '../acars/logo-tail.png'),        // website header, app and Discord status, 256x256
   wordmark: art('logo-wordmark.png', '../acars/logo-wordmark.png'), // the app's welcome screen

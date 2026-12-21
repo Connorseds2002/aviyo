@@ -1,12 +1,12 @@
 /* vQFA Crew Centre: the "Timetable" design system.
    The site reads like a printed airline timetable: paper and ink, a heavy rule above each section, hairlines between rows, figures
-   that line up, and codes (flight numbers, airports, discount codes) set as codes. Brand red has three jobs and no others: the one
+   that line up, and codes (flight numbers, airports, discount codes) set as codes. Brand blue has three jobs and no others: the one
    primary action on a screen, the current page marker, and keyboard focus. Every colour is a token below, and tests/contrast.test.js
    checks each pair the pages use, in light and dark mode. */
 :root {
   --bg: #eeeee9; --card: #f7f7f4; --text: #1d2025; --muted: #53575e; --line: #cdcec6; --rule: #1d2025;
-  --brand: #c8102e; --brand-hover: #a50d25; --brand-text: #ffffff; --link: #c8102e; --focus: #c8102e;
-  --bar: #eeeee9; --bar-text: #1d2025; --bar-mark: #c8102e;
+  --brand: #0033bd; --brand-hover: #00278f; --brand-text: #ffffff; --link: #0033bd; --focus: #0033bd;
+  --bar: #eeeee9; --bar-text: #1d2025; --bar-mark: #0033bd;
   --ok: #1d7a3b; --bad: #b42318; --warn: #8a5300;
   --row: #eceef2; --field: #ffffff; --field-line: #7f8795;
   --serif: "Arial Black", "Franklin Gothic Heavy", "Helvetica Neue", Arial, sans-serif; /* display capitals: wide and heavy */
@@ -17,8 +17,8 @@
 /* Dark mode: the same ink and paper, inverted. --brand is the fill behind white text (4.5:1); --link is for text and focus on dark. */
 @media (prefers-color-scheme: dark) {
   :root { --bg: #17191c; --card: #1f2226; --text: #ecebe6; --muted: #aab0b8; --line: #3a3e44; --rule: #ecebe6;
-    --brand: #b8243d; --brand-hover: #cc3350; --brand-text: #ffffff; --link: #ff8595; --focus: #ff8595;
-    --bar: #17191c; --bar-text: #ecebe6; --bar-mark: #ff8595;
+    --brand: #2455d6; --brand-hover: #3a68e0; --brand-text: #ffffff; --link: #8fb0ff; --focus: #8fb0ff;
+    --bar: #17191c; --bar-text: #ecebe6; --bar-mark: #8fb0ff;
     --ok: #4cc26b; --bad: #ff8a80; --warn: #f2b84b;
     --row: #1b2027; --field: #0e1114; --field-line: #6f7886; }
 }

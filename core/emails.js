@@ -6,7 +6,7 @@ import { ART, VA_NAME } from './brand.js';
 import { BASE_URL, SUPPORT_URL, PREFIX } from './config.js';
 import { html } from './lib.js';
 
-const RED = '#c8102e', INK = '#16181d', MUTED = '#5b6070', LINE = '#e4e6eb', PAPER = '#f3f4f6';
+const BRAND = '#0033bd', INK = '#16181d', MUTED = '#5b6070', LINE = '#e4e6eb', PAPER = '#f3f4f6';
 const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const TONES = {
   good: { fg: '#1a7f37', bg: '#e8f5ec', label: 'Approved' },
@@ -20,7 +20,7 @@ const url = (path) => (/^https?:\/\//.test(BASE_URL) ? `${BASE_URL}${path}` : nu
 const LOGO = ART.banner && url('/logo.png');
 
 const button = (label, href) => (href ? html`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 8px">
-<tr><td bgcolor="${RED}" style="border-radius:6px">
+<tr><td bgcolor="${BRAND}" style="border-radius:6px">
 <a href="${href}" style="display:inline-block;padding:13px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px">${label} &#8594;</a>
 </td></tr></table>` : '');
 
@@ -39,7 +39,7 @@ const note = (title, text, tone) => (text ? html`<table role="presentation" widt
 
 const para = (text) => html`<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:${INK}">${text}</p>`;
 
-// The frame every designed email shares: red vQFA header, white card, footer. `preview` is the line mail apps show
+// The frame every designed email shares: brand-colour header, white card, footer. `preview` is the line mail apps show
 // next to the subject in the inbox.
 export function layout({ preview, tone, label, heading, body }) {
   const t = TONES[tone];
@@ -51,20 +51,20 @@ export function layout({ preview, tone, label, heading, body }) {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 <tr><td bgcolor="#ffffff" style="padding:22px 32px;border:1px solid ${LINE};border-bottom:0;border-radius:10px 10px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td>${LOGO ? html`<img src="${LOGO}" width="210" height="40" alt="${VA_NAME}" style="display:block;border:0;width:210px;height:auto;font-family:${FONT};font-size:24px;font-weight:800;color:${RED}">`
-    : html`<span style="font-family:${FONT};font-size:26px;font-weight:800;color:${RED};letter-spacing:-.02em">${VA_NAME}</span>`}</td>
-<td align="right" style="font-family:${FONT};font-size:12px;font-weight:700;color:${RED};text-transform:uppercase;letter-spacing:.14em">Crew Centre</td>
+<td>${LOGO ? html`<img src="${LOGO}" width="210" height="69" alt="${VA_NAME}" style="display:block;border:0;width:210px;height:auto;font-family:${FONT};font-size:24px;font-weight:800;color:${BRAND}">`
+    : html`<span style="font-family:${FONT};font-size:26px;font-weight:800;color:${BRAND};letter-spacing:-.02em">${VA_NAME}</span>`}</td>
+<td align="right" style="font-family:${FONT};font-size:12px;font-weight:700;color:${BRAND};text-transform:uppercase;letter-spacing:.14em">Crew Centre</td>
 </tr></table></td></tr>
-<tr><td bgcolor="${RED}" style="height:5px;line-height:5px;font-size:0">&nbsp;</td></tr>
+<tr><td bgcolor="${BRAND}" style="height:5px;line-height:5px;font-size:0">&nbsp;</td></tr>
 <tr><td bgcolor="#ffffff" style="padding:36px 32px 32px;border-left:1px solid ${LINE};border-right:1px solid ${LINE}">
 <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:${t.bg};color:${t.fg};font-family:${FONT};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em">${label ?? t.label}</span>
 <h1 style="margin:16px 0 20px;font-family:${FONT};font-size:24px;line-height:1.3;font-weight:700;color:${INK}">${heading}</h1>
 ${body}
 <p style="margin:28px 0 0;font-family:${FONT};font-size:16px;line-height:1.6;color:${INK}">Blue skies,<br><b>The ${VA_NAME} Crew Centre team</b></p>
 </td></tr>
-<tr><td bgcolor="#ffffff" style="padding:0 32px;border-left:1px solid ${LINE};border-right:1px solid ${LINE}"><div style="height:4px;background:${RED};border-radius:2px;width:56px"></div></td></tr>
+<tr><td bgcolor="#ffffff" style="padding:0 32px;border-left:1px solid ${LINE};border-right:1px solid ${LINE}"><div style="height:4px;background:${BRAND};border-radius:2px;width:56px"></div></td></tr>
 <tr><td bgcolor="#ffffff" style="padding:20px 32px 28px;border:1px solid ${LINE};border-top:0;border-radius:0 0 10px 10px;font-family:${FONT};font-size:13px;line-height:1.6;color:${MUTED}">
-Questions? <a href="${SUPPORT_URL}" style="color:${RED};text-decoration:underline">Open a support ticket</a> and our staff will help.<br>
+Questions? <a href="${SUPPORT_URL}" style="color:${BRAND};text-decoration:underline">Open a support ticket</a> and our staff will help.<br>
 You're getting this because you have a ${VA_NAME} Crew Centre account.<br>
 ${VA_NAME} is a virtual airline for flight simulation, not affiliated with any real-world airline.
 </td></tr></table></td></tr></table></body></html>`.text}`;

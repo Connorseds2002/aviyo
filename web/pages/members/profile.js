@@ -58,7 +58,7 @@ async function statistics(user) {
 <h3>Favourite routes</h3>${list(tally(flights, (f) => `${f.dep}–${f.arr}`), 'flight')}
 <h3>Favourite airports</h3>${list(airports, 'visit')}
 <h3>Hours by month</h3>
-<table><tbody>${[...months].map(([m, h]) => html`<tr><td>${m}</td><td><div style="background:var(--accent,#c8102e);height:10px;width:${Math.round((h / peak) * 100)}%;min-width:${h ? 2 : 0}px" role="img" aria-label="${round1(h)} hours"></div></td><td>${round1(h)} h</td></tr>`)}</tbody></table>
+<table><tbody>${[...months].map(([m, h]) => html`<tr><td>${m}</td><td><div style="background:var(--accent,#0033bd);height:10px;width:${Math.round((h / peak) * 100)}%;min-width:${h ? 2 : 0}px" role="img" aria-label="${round1(h)} hours"></div></td><td>${round1(h)} h</td></tr>`)}</tbody></table>
 </section>`;
 }
 
@@ -149,7 +149,7 @@ async function routeMap(here) {
     const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2 - len * 0.18;
     return `M${n(x1)},${n(y1)}Q${n(cx)},${n(cy)} ${n(x2)},${n(y2)}`;
   };
-  return html`<svg class="route-map" viewBox="${n(x0)} ${n(y0)} ${n(w)} ${n(h)}" role="img" aria-label="Map of all ${VA_NAME} routes, with routes from ${here ?? 'your airport'} in red">
+  return html`<svg class="route-map" viewBox="${n(x0)} ${n(y0)} ${n(w)} ${n(h)}" role="img" aria-label="Map of all ${VA_NAME} routes, with routes from ${here ?? 'your airport'} highlighted">
 <rect class="sea" x="0" y="0" width="360" height="180"/><image href="/world.svg" x="${n(landX)}" y="0" width="360" height="180"/><image href="/world.svg" x="${n(landX - 360)}" y="0" width="360" height="180"/>
 <path class="other" d="${lines.filter((l) => l.r.dep !== here).map(arc).join('')}" stroke-width="${n(0.45 * k)}"/>
 <path class="mine" d="${mine.map(arc).join('')}" stroke-width="${n(1.1 * k)}"/>

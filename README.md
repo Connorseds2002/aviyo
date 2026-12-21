@@ -60,12 +60,12 @@ For example, Aviyo:
 2. **On the same server as vQFA**, also set `STACK_NAME=aviyo` and different `HOST_PORT` and `API_HOST_PORT`, and give the stack its own name
    (Portainer's stack name, or `docker compose -p aviyo up -d`). With vQFA's stack name it would replace vQFA's containers.
 3. **Pictures** (optional) go in `web/assets/aviyo/` (the name in lower case, spaces as hyphens): `logo-tail.png` (256x256), `logo-wordmark.png` (530x79),
-   `email-logo.png` (550x105), `og.png` (1200x630) and `icon.ico`. Without one, the name shows as text; vQFA's logo is never used.
+   `email-logo.png` (320x105), `og.png` (1200x630) and `icon.ico`. Without one, the name shows as text; vQFA's logo is never used.
 4. **The app.** Build it with `VA_NAME=Aviyo` and `VQFA_URL` set to Aviyo's address (`cd acars && npm run build`), and put `vqfa-acars-setup.exe` and
    `version.txt` in its `ACARS_DIR`. It installs beside vQFA ACARS. To build on GitHub, use a separate repository with the Actions variables
    `VA_NAME` and `VQFA_URL`, and set `ACARS_GITHUB_REPO` to it: this repository's releases are vQFA's app.
 
-The colours (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`) are still vQFA's red for every airline.
+This copy's colours are Aviyo's logo blue, #0033bd (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`).
 
 ## Running with Docker
 
