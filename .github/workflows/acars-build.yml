@@ -1,0 +1,117 @@
+name: ACARS build
+
+# Tests and builds the Windows app installer (vqfa-acars-setup.exe: the C# program and Microsoft's WebView2 files). Windows runners cost 2x GitHub
+# minutes, so this runs only when the app changes. Pull requests and other branches get the same tests, build and checks as main, so a
+# broken installer is caught before it merges; only main publishes it (crew centre, GitHub Release, staff message). By hand: Actions > ACARS build > Run workflow.
+on:
+  # Started by hand only, until Aviyo's address (the Actions variable VQFA_URL) is set.
+  pull_request:
+    paths: ['acars/**', 'core/brand.js', '.github/workflows/acars-build.yml']
+  workflow_dispatch:
+
+# Reads only. The release job (below) is the one place that can write to the repository, and it never runs for pull requests:
+# the tests above run pull requests' own code, so they must not hold a write token.
+permissions:
+  contents: read
+
+concurrency:
+  group: acars-build-${{ github.ref }} # a pull request mustn't cancel a main build
+  cancel-in-progress: true
+
+env:
+  VA_NAME: ${{ vars.VA_NAME || 'Aviyo' }} # the airline the app is for (core/brand.js). Unset = vQFA
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: acars
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the staff message lists the commits in this push
+          persist-credentials: false # pull requests' code runs here: no token left in .git/config for it to read
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Runs the flight tests (app/FlightTest.cs) first, then builds the installer. Pull requests run their own code here, so they get
+      # a placeholder address and never the signing secrets: their build is only a check and is thrown away.
+      - name: Build Windows app
+        run: npm run build
+        env:
+          VQFA_URL: ${{ github.event_name == 'pull_request' && 'https://crew.example.invalid' || vars.VQFA_URL }}
+          VQFA_API_URL: ${{ github.event_name != 'pull_request' && vars.VQFA_API_URL || '' }} # optional: the API address, e.g. https://api.vqfa.co.uk (unset = VQFA_URL)
+          # Code signing (optional, see acars/build.mjs). All unset = an unsigned build, as before.
+          AZURE_SIGNING_ENDPOINT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ENDPOINT || '' }}
+          AZURE_SIGNING_ACCOUNT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ACCOUNT || '' }}
+          AZURE_SIGNING_PROFILE: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_PROFILE || '' }}
+          AZURE_TENANT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_SECRET || '' }}
+      - name: Verify release files
+        run: npm run verify
+        env:
+          AZURE_SIGNING_ACCOUNT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ACCOUNT || '' }}
+      - name: Publish to the crew centre
+        # main only: a build started from another branch must never be published to pilots
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: node publish.mjs # only when acars/package.json has a new version; skipped without ACARS_RELEASE_KEY
+        env:
+          VQFA_URL: ${{ vars.VQFA_URL }}
+          VQFA_API_URL: ${{ vars.VQFA_API_URL }} # the API's own address, when it runs apart from the website
+          ACARS_RELEASE_KEY: ${{ secrets.ACARS_RELEASE_KEY }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: vqfa-acars
+          path: |
+            acars/dist/vqfa-acars-setup.exe
+            acars/dist/version.txt
+          if-no-files-found: error
+          retention-days: 30 # older builds are deleted, so they don't use up your artifact storage
+      - name: Tell staff on Discord
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' # a build from another branch isn't a release
+        continue-on-error: true # a Discord hiccup mustn't fail a good build
+        run: node staff-message.mjs
+        env:
+          DISCORD_STAFF_WEBHOOK: ${{ secrets.DISCORD_STAFF_WEBHOOK }}
+          BEFORE: ${{ github.event.before }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VQFA_URL: ${{ vars.VQFA_URL }}
+
+  # Creates the GitHub Release that the crew centre's "Update from GitHub" pulls: one per version (tag acars-v<version>). A push that
+  # doesn't change the version finds it and does nothing. Linux, so the script runs in bash; pull requests never reach this job.
+  release:
+    needs: build
+    # main only: a build started from another branch must never become the release that admins pull as production
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vqfa-acars
+      - name: Publish to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v=$(cat version.txt)
+          tag="acars-v$v"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # A run that failed part-way leaves a draft: finish it (its files, then publish). A published release is left alone.
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+              gh release upload "$tag" vqfa-acars-setup.exe version.txt --clobber
+              gh release edit "$tag" --draft=false
+              echo "finished the draft $tag"
+            else
+              echo "$tag already released"
+            fi
+            exit 0
+          fi
+          gh release create "acars-v$v" vqfa-acars-setup.exe version.txt --title "${VA_NAME:-vQFA} ACARS $v" --notes "${VA_NAME:-vQFA} ACARS $v. Pilots get it from the crew centre automatically; an admin can pull it with Update from GitHub."

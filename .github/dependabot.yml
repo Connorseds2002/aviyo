@@ -1,0 +1,11 @@
+# Dependabot opens a pull request when a GitHub Action used by the workflows has a new release (including security fixes).
+# The server and the ACARS app have no npm dependencies; the app's NuGet packages are pinned in acars/build.mjs.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*'] # one pull request for all of them

@@ -1,0 +1,96 @@
+name: Docker image
+
+# Builds the Crew Centre's Docker image and publishes it to GitHub's container registry as ghcr.io/<owner>/<repo>:
+# `latest` and `sha-<commit>` for every push to main, `1.2.3` and `1.2` for version tags (v1.2.3).
+# Pull requests and runs started by hand on another branch only build it (nothing is published), to catch a broken Dockerfile before it reaches main.
+# Before publishing, the server's tests run: the image goes live by itself (Portainer, below), so only tested code is published.
+# After a push to main, the Portainer webhook (Actions secret PORTAINER_WEBHOOK_URL) pulls the new image and restarts the site.
+on:
+  # Started by hand only, until Aviyo is set up.
+  pull_request:
+    paths: ['Dockerfile', '.dockerignore', 'docker/**', 'docker-compose.yml', 'package.json', 'package-lock.json', 'scripts/**', '.github/workflows/docker.yml']
+  workflow_dispatch:
+
+# Read the code; write packages only to publish the image.
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The tests use a real MySQL server, a throwaway one for this run only (see ci.yml).
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: vqfa
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # this job's token can write packages: don't leave it in .git/config
+      - uses: actions/setup-node@v7
+        if: github.event_name != 'pull_request'
+        with:
+          node-version: 24
+      - name: Install dependencies (the MySQL driver)
+        if: github.event_name != 'pull_request'
+        run: npm ci --no-audit --no-fund
+      - name: Tests (nothing is published if they fail)
+        if: github.event_name != 'pull_request'
+        run: npm test
+      # The image is built for both Intel/AMD (amd64) and ARM (arm64: Raspberry Pi, Ampere servers); QEMU builds the ARM one.
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to ghcr.io
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image names and tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - name: Build (and publish, only for main and version tags)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The stack in Portainer runs ghcr.io/...:latest; its webhook re-pulls that and restarts the container.
+      # Only for main (version tags don't move `latest`). Without the secret this step does nothing.
+      - name: Tell Portainer to update
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_URL }}
+        run: |
+          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then echo 'No PORTAINER_WEBHOOK_URL secret: not redeploying.'; exit 0; fi
+          curl -fsS --retry 3 --retry-all-errors --max-time 60 -X POST "$PORTAINER_WEBHOOK_URL" -o /dev/null
+          echo 'Portainer is pulling the new image.' >> "$GITHUB_STEP_SUMMARY"

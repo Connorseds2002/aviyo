@@ -1,0 +1,11 @@
+{
+  "name": "vqfa-acars",
+  "version": "1.5.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node build.mjs test",
+    "build": "node --env-file-if-exists=../.env build.mjs",
+    "verify": "node verify-build.mjs"
+  }
+}

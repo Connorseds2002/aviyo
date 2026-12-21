@@ -1,0 +1,10 @@
+.env
+# .env.local, .env.production...: secrets never go in git, whatever the file is called. Only the blank template is kept.
+.env.*
+!.env.example
+*.db
+*.db-*
+backups/
+node_modules/
+acars/dist/
+graphify-out/

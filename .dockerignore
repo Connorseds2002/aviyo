@@ -1,0 +1,15 @@
+# Only package.json, server.js, core/, api/, web/ and acars/logo-tail.png go into the image (see Dockerfile); this keeps the build fast and
+# makes sure secrets and databases never end up in it.
+.git
+.github
+.env
+.env.*
+*.db
+*.db-*
+backups/
+node_modules/
+acars/
+!acars/logo-tail.png
+tests/
+graphify-out/
+*.md

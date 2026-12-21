@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vQFA ACARS</title>
+<!-- Only this page's own code runs in the logged-in window: no script, style or connection from anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:">
+
+<link rel="icon" href="logo-tail.png">
+<style>
+/* --fill: the vQFA logo red (#c11717), buttons: 6.2:1 with white text. --brand: red text and accents, 5:1 or more on every background. */
+:root { --bg: #0b0c0f; --card: #15171c; --line: #262a32; --text: #eceef2; --muted: #9aa1b0; --brand: #ef4f4f;
+  --good: #4ac26b; --warn: #e3b341; --bad: #ff7b72; --chip: #1f232a; --fill: #c11717; color-scheme: dark; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f4f5f7; --card: #fff; --line: #dde0e6; --text: #16181d; --muted: #5b6070; --brand: #c11717;
+    --good: #1a7f37; --warn: #9a6700; --bad: #b42318; --chip: #eceef2; --fill: #c11717; color-scheme: light; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: .9375rem/1.45 system-ui, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); } /* 15px at the default size, in rem so it follows the browser's text size */
+button, input, select { font: inherit; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* top bar: simulator status on the first row, the menu on the second (side by side, the status was squeezed to a few pixels) */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+.sim { flex: 1 1 0; min-width: 0; }
+.sim b { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.sim b::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); flex: none; }
+.sim.on b::before { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
+.sim small { display: block; color: var(--muted); padding-left: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
+nav button { flex: 1 1 auto; background: none; border: 0; color: var(--muted); padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+nav button:hover, nav button[aria-current="page"] { color: var(--text); background: var(--chip); }
+.pin { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; background: var(--chip); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .85rem; cursor: pointer; }
+.pin[aria-pressed="true"] { color: var(--brand); border-color: var(--brand); }
+.wx { margin: 2px 0 0; font-size: .85rem; color: var(--muted); }
+.wx code { color: var(--text); font-size: .8rem; word-break: break-word; }
+.logo { width: 30px; height: 30px; flex: none; }
+
+/* first run: the vQFA logo on white (as designed) and the three steps */
+.welcome { background: #fff; border-radius: 14px; padding: 18px; display: grid; place-items: center; margin: 6px 0 4px; }
+.welcome img { width: 100%; max-width: 300px; height: auto; }
+.steps { list-style: none; counter-reset: step; display: grid; gap: 8px; padding: 0; margin: 0 0 14px; }
+.steps li { counter-increment: step; display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+.steps li::before { content: counter(step); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: #fff; font-weight: 700; font-size: .85rem; }
+
+/* flight progress: departure ━━✈━━ arrival, then the phase stepper */
+.track { position: relative; height: 6px; border-radius: 3px; background: var(--chip); margin: 16px 10px 6px; }
+.track .done { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--brand); }
+.track svg { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; color: var(--brand); }
+.ends { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); font-weight: 700; }
+.phases { list-style: none; display: flex; gap: 4px; padding: 0; margin: 12px 0 0; }
+.phases li { flex: 1; text-align: center; font-size: .75rem; font-weight: 700; color: var(--muted); padding-top: 6px; border-top: 3px solid var(--chip); }
+.phases li.past { border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
+.phases li[aria-current="step"] { color: var(--text); border-color: var(--brand); }
+
+/* smooth hovers, off when Windows is set to reduce motion */
+button, a, .chips a { transition: background-color .15s, color .15s, border-color .15s, opacity .15s; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+main { padding: 14px; max-width: 560px; margin: 0 auto; overflow-wrap: anywhere; } /* a long pilot name wraps instead of pushing the window sideways */
+h1 { font-size: 1.35rem; margin: 6px 0 0; }
+.sub { color: var(--muted); font-size: .85rem; margin: 0 0 14px; }
+.toggle { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; flex: none; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.card > header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: .9rem; }
+.card > header button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: .85rem; padding: 4px 8px; margin: -4px -8px; min-height: 28px; border-radius: 6px; }
+.card > header button:hover { color: var(--text); background: var(--chip); }
+.body { padding: 12px 14px; }
+.label { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.muted { color: var(--muted); }
+.route { font-size: 1.15rem; font-weight: 700; }
+.big { font: 700 1.3rem/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.split { display: flex; justify-content: space-between; align-items: end; gap: 10px; flex-wrap: wrap; }
+
+.btn { display: block; width: 100%; padding: 10px; border-radius: 999px; border: 1px solid var(--fill); background: var(--fill); color: #fff; font-weight: 700; cursor: pointer; margin-top: 12px; }
+.btn.alt { background: transparent; color: var(--text); border-color: var(--line); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn[aria-busy="true"] { opacity: .7; cursor: progress; }
+.stats b, .big { font-variant-numeric: tabular-nums slashed-zero; } /* digits don't jiggle as they update every second; 0 and O look different */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips.quick { display: grid; grid-template-columns: repeat(2, 1fr); }
+.chips.quick a { text-align: center; }
+.chips a, .chips button { background: var(--chip); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .85rem; text-decoration: none; cursor: pointer; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--chip); }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.stats div { background: var(--chip); border-radius: 8px; padding: 6px 8px; font-size: .75rem; color: var(--muted); }
+.stats b { display: block; color: var(--text); font-size: 1rem; font-family: ui-monospace, Consolas, monospace; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.list li:first-child { border-top: 0; }
+.list li div { flex: 1; }
+.list .btn { width: auto; margin: 0; padding: 6px 14px; }
+label { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; margin-bottom: 10px; }
+input, select { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.notice { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-weight: 600; }
+.error { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-weight: 600; }
+/* flight log (Flight.cs Watch) and flight score (the crew centre's core/score.js) */
+details.log summary { cursor: pointer; font-weight: 600; font-size: .85rem; margin-top: 12px; }
+.log ol, .score-notes { list-style: none; padding: 0; margin: 6px 0 0; font-size: .82rem; }
+.log ol { max-height: 220px; overflow-y: auto; }
+.log li, .score-notes li { display: flex; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.log time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.log .at { color: var(--muted); margin-left: auto; text-align: right; flex: none; }
+.score-notes li span { color: var(--muted); margin-left: auto; }
+</style></head>
+<body>
+<div class="bar">
+  <img class="logo" src="logo-tail.png" alt="vQFA" width="30" height="30">
+  <div class="sim" id="sim" role="status"><b id="simName">Simulator not connected</b><small id="aircraft">No aircraft</small></div>
+  <nav aria-label="Menu" id="nav">
+    <button data-view="home">Home</button><button data-view="book">Book</button><button data-view="bookings">Bookings</button><button data-view="settings">Settings</button>
+  </nav>
+</div>
+
+<main>
+<p class="notice" id="offline" role="status" hidden style="color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)">
+  Can't reach the crew centre. Retrying every 10 s. A flight in progress keeps tracking; filing waits until you're back online.</p>
+<p class="card" id="update" role="status" hidden><span id="updateText"></span>
+  <span id="updateManual" hidden><a data-crew="/download/vqfa-acars-setup.exe" target="_blank" rel="noopener">Download the installer</a> and run it: it updates this app and keeps your settings.</span></p>
+<p class="error" id="error" role="alert" hidden></p>
+<p class="notice" id="notice" role="status" hidden></p>
+
+<!-- Home: greeting, the flight in progress or the next booking, the last landing, shortcuts -->
+<section id="home" hidden>
+  <h1 id="greeting">Hello</h1><p class="sub" id="version"></p>
+  <p class="wx" id="wx" hidden></p>
+  <button id="pin" class="pin" hidden aria-pressed="false" title="Keep this window on top of the simulator">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16 3l5 5-3 1-3 3 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 3-3z"/></svg><span id="pinText">Keep on top</span></button>
+
+  <div class="card" id="flying" hidden>
+    <header><span id="flightTitle"></span><span class="pill" id="phase"></span></header>
+    <div class="body">
+      <div class="route" id="flightRoute"></div>
+      <div id="progress" hidden>
+        <div class="track" role="progressbar" id="progressBar" aria-label="Flight progress" aria-valuemin="0" aria-valuemax="100">
+          <div class="done" id="progressDone"></div>
+          <svg id="progressPlane" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" transform="rotate(90 12 12)" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+        </div>
+        <div class="ends"><span id="progressDep"></span><span id="progressPct"></span><span id="progressArr"></span></div>
+      </div>
+      <ol class="phases" aria-label="Flight phase" id="phases">
+        <li data-phase="boarding">Gate</li><li data-phase="taxi">Taxi</li><li data-phase="airborne">Flying</li><li data-phase="landed">Landed</li>
+      </ol>
+      <div class="stats">
+        <div>Altitude<b id="alt">–</b></div><div>Ground speed<b id="gs">–</b></div><div>Vertical speed<b id="vs">–</b></div>
+        <div>Fuel used<b id="fuel">–</b></div><div>Block time<b id="timer">–</b></div><div>Heading<b id="hdg">–</b></div>
+        <div>To go<b id="togo">–</b></div><div>ETA<b id="eta">–</b></div><div>Live map<b id="live">–</b></div>
+      </div>
+      <div id="landingNow" hidden><p class="label" style="margin:14px 0 4px">Touchdown</p>
+        <div class="split"><div class="big" id="landingBig"></div><b id="landingVerdict"></b></div>
+        <div class="muted" id="landingSmall"></div></div>
+      <details class="log" id="logBox" hidden><summary id="logSum">Flight log</summary><ol id="logList" aria-label="Flight log"></ol></details>
+      <p class="warn" id="checkWarn" style="margin:10px 0 0;font-size:.85rem" hidden></p>
+      <button class="btn" id="fileBtn" data-post="/file" disabled>File PIREP</button>
+      <p class="muted" id="fileHint" style="margin:6px 0 0;font-size:.8rem;text-align:center">Land and park, then file. Your position goes to the live map every 20 s.</p>
+      <button class="btn alt" data-post="/abort" data-confirm="Cancel tracking this flight? Nothing will be filed.">Cancel flight</button>
+    </div>
+  </div>
+
+  <!-- Messages to staff during a flight (Engine.cs passes them on through /crew/message); replies show here once staff answer -->
+  <div class="card" id="messages" hidden>
+    <header><span>Messages to staff</span><span class="muted" id="msgCount"></span></header>
+    <div class="body">
+      <form id="msgForm" hidden>
+        <label>About <select id="msgKind">
+          <option value="go_around">Go-around</option><option value="diversion">Diversion</option>
+          <option value="maintenance">Maintenance request</option><option value="other">Something else</option></select></label>
+        <label>Message <textarea id="msgBody" rows="2" maxlength="500" required placeholder="e.g. Go-around on 27, climbing back to 3000 ft"></textarea></label>
+        <button class="btn alt">Send to staff</button>
+      </form>
+      <ul class="list" id="msgList"></ul>
+      <p class="muted" style="font-size:.8rem;margin:8px 0 0">Staff read these on the crew centre and reply. Replies show here, and on your dashboard with the PIREP.</p>
+    </div>
+  </div>
+
+  <div class="card" id="next" hidden>
+    <header>Next flight <button data-view="bookings">All bookings</button></header>
+    <div class="body" id="nextBody"></div>
+  </div>
+
+  <div class="card" id="last" hidden><div class="body">
+    <div class="label">Last flight</div>
+    <div id="lastTitle"></div>
+    <div class="split" style="margin-top:6px"><div class="big" id="lastBig"></div><b id="lastVerdict"></b></div>
+    <div class="muted" id="lastSmall" style="font-size:.85rem"></div>
+    <div id="lastScoreBox" hidden><p class="label" style="margin:12px 0 0">Flight score</p>
+      <div class="split"><div class="big" id="lastScore"></div><b id="lastGrade"></b></div>
+      <ul class="score-notes" id="lastNotes"></ul></div>
+    <details class="log" id="lastLogBox" hidden><summary id="lastLogSum">Flight log</summary><ol id="lastLogList" aria-label="Flight log"></ol></details>
+    <a id="lastLink" target="_blank" rel="noopener" hidden style="display:inline-block;margin-top:8px;font-size:.85rem;font-weight:600;color:inherit">View this flight in the crew centre</a>
+  </div></div>
+
+  <!-- Booking and Settings are in the tabs above, so these are the crew centre's pages only: four, in an even grid. -->
+  <div class="chips quick">
+    <a data-crew="/logbook" target="_blank" rel="noopener">My logbook</a>
+    <a data-crew="/map" target="_blank" rel="noopener">Live map</a>
+    <a data-crew="/notams" target="_blank" rel="noopener">NOTAMs</a>
+    <a data-crew="/" target="_blank" rel="noopener">Crew centre</a>
+  </div>
+</section>
+
+<!-- Book: flights from where the pilot is, straight from the crew centre API (/crew/book/map, /crew/book, /crew/jumpseat) -->
+<section id="book" hidden>
+  <h1>Book a flight</h1><p class="sub" id="bookWhere">Loading flights…</p>
+  <label>Search <input id="bookSearch" type="search" placeholder="Flight, destination or aircraft" autocomplete="off"></label>
+  <div class="card"><header><span>Flights from <span id="bookFrom">…</span></span><span class="muted" id="bookCount"></span></header>
+    <ul class="list" id="routeList"></ul></div>
+  <div class="card" id="jumpCard"><header>Jumpseat</header><form class="body" id="jumpForm">
+    <p class="muted" style="margin:0 0 10px;font-size:.85rem">Move to another airport to fly from there. Logged as a PIREP with 0 hours and 0 points.</p>
+    <label>Airport <select id="jumpTo" required></select></label>
+    <button class="btn alt">Jumpseat there</button></form></div>
+</section>
+
+<!-- Every open booking -->
+<section id="bookings" hidden>
+  <h1>Bookings</h1><p class="sub">Bookings made on the crew centre website show up here by themselves.</p>
+  <div class="card"><ul class="list" id="bookingList"></ul></div>
+  <div class="chips"><button data-view="book">Book a flight</button></div>
+</section>
+
+<!-- Settings / first-time setup -->
+<section id="settings" hidden>
+  <div class="welcome" id="welcome" hidden><img src="logo-wordmark.png" alt="vQFA" width="418" height="62"></div>
+  <h1 id="settingsTitle">Settings</h1><p class="sub" id="settingsSub">Your vQFA account in this app.</p>
+  <ol class="steps" id="steps" hidden><li><span><b>Log in</b> with your vQFA account</span></li><li><span><b>Book</b> a flight from where you are</span></li>
+    <li><span><b>Fly</b>: the app tracks you and files your PIREP</span></li></ol>
+  <div class="card" id="loginCard"><div class="body">
+    <form id="loginForm">
+      <button class="btn">Log in with your vQFA account</button>
+      <p class="muted" style="font-size:.8rem;margin:8px 0 0">Your browser opens the crew centre. Log in there the way you normally do, then type the code this app shows.</p>    </form>
+  </div></div>
+
+  <div class="card" id="connecting" hidden><div class="body" style="text-align:center">
+    <div class="label">Your code</div>
+    <div class="big" id="code" style="font-size:2rem;letter-spacing:.12em;margin:6px 0" aria-live="polite"></div>
+    <ol class="steps" style="text-align:left;margin:12px 0 0">
+      <li><span>Your browser opened the crew centre: <b>log in</b> there if it asks.</span></li>
+      <li><span>The code is <b>copied</b>: paste it with <b>Ctrl+V</b> and press Connect.</span></li>
+      <li><span>Come back here: this app logs in by itself.</span></li></ol>
+    <p class="muted" style="font-size:.8rem" id="codeExpires"></p>
+    <button class="btn" data-post="/connect/copy" data-done="Code copied. Paste it on the crew centre page.">Copy the code again</button>
+    <button class="btn alt" data-post="/connect/open">Open the page again</button>
+    <button class="btn alt" data-post="/connect/cancel">Cancel</button>
+  </div></div>
+  <div class="card" id="account" hidden><div class="body">
+    <div class="label">Signed in as</div><div id="pilotName" class="route"></div>
+    <button class="btn alt" data-post="/signout">Sign out</button>
+  </div></div>
+  <div id="options" hidden>
+  <div class="card"><div class="body">
+    <label class="toggle"><input type="checkbox" id="discordOn"> <span><b>Show on Discord</b> that you're flying with vQFA</span></label>
+    <p class="muted" style="font-size:.8rem;margin:6px 0 0">Your Discord status shows vQFA ACARS and, during a flight, its number, route, aircraft and phase. Never your name or account.
+      <br><span id="discordStatus"></span></p>
+  </div></div>
+  <div class="card"><div class="body">
+    <label class="toggle"><input type="checkbox" id="soundOn"> <span><b>Sounds</b>: a chime when staff reply to a message from your flight</span></label>
+  </div></div>
+  </div>
+  <p class="muted" style="font-size:.8rem">Settings and any flight in progress are kept in %APPDATA%\vQFA-ACARS, so a crash or restart doesn't lose your flight.</p>
+  <p class="muted" style="font-size:.8rem">With FSUIPC installed, vQFA ACARS reads MSFS, P3D and FSX through it; without it, through SimConnect.
+    Uses the FSUIPC Client DLL for .NET by Paul Henty.</p>
+</section>
+</main>
+
+<script>
+// Talks to the app (app/Engine.cs, through the window in app/Program.cs): GET /state every second, POST actions.
+const $ = (id) => document.getElementById(id);
+const PHASES = { boarding: ['At the gate', ''], taxi: ['Taxiing', 'warn'], airborne: ['Airborne', 'good'], landed: ['Landed', 'good'] };
+let s = null, view = null;
+
+const post = async (path, body = {}) => {
+  await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  await refresh();
+};
+const fmt = (n, unit, digits = 0) => (n == null || !Number.isFinite(n) ? '–' : `${n.toFixed(digits)}${unit}`);
+const mins = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const date = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+// Great-circle distance in nautical miles between two { lat, lon } (the crew centre's nmBetween does the same).
+const nmBetween = (a, b) => {
+  const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
+  return 3440.065 * 2 * Math.asin(Math.sqrt(h));
+};
+let airportsAt = null, airportsAsked = false; // icao -> { lat, lon }, for distance to go
+// Landing numbers in one line each, used for the live touchdown and the last flight.
+function landing(rate, g, pitch, roll, gs, contacts) {
+  return {
+    big: `${fmt(rate, ' fpm')}${g != null ? ` · ${fmt(g, ' G', 2)}` : ''}`,
+    small: [pitch != null && `Pitch ${fmt(pitch, '°', 1)}`, roll != null && `Roll ${fmt(Math.abs(roll), '°', 1)}`,
+      gs != null && `${gs} kt`, contacts && (contacts === 1 ? '1 touchdown' : `${contacts} touchdowns (bounced)`)].filter(Boolean).join(' · '),
+  };
+}
+function verdict(el, v) { el.textContent = v.text; el.className = v.tone; }
+// The flight log: time (UTC, as in aviation), what happened, altitude and speed. Redrawn only when it changes, so an open list
+// keeps its scroll position and screen readers aren't told about it every second.
+const logKeys = {};
+function renderLog(box, sum, list, log) {
+  log = log || [];
+  box.hidden = !log.length;
+  const key = log.length + ':' + (log.length ? log[log.length - 1].t : '');
+  if (logKeys[list.id] === key) return;
+  logKeys[list.id] = key;
+  sum.textContent = `Flight log (${log.length})`;
+  const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
+  list.replaceChildren(...log.map((e) => {
+    const li = document.createElement('li');
+    li.append(Object.assign(document.createElement('time'), { textContent: new Date(e.t).toISOString().slice(11, 16) + 'Z' }),
+      Object.assign(document.createElement('span'), { textContent: e.text }),
+      Object.assign(document.createElement('span'), { className: 'at', textContent: e.alt == null ? '' : `${Math.round(e.alt).toLocaleString()} ft · ${Math.round(e.gs)} kt` }));
+    return li;
+  }));
+  if (atBottom) list.scrollTop = list.scrollHeight; // follows new entries unless the pilot scrolled up to read
+}
+const GRADES = [[90, 'Excellent', 'good'], [75, 'Good', 'good'], [50, 'Fair', 'warn'], [0, 'Poor', 'bad']];
+
+// Calls the crew centre through the app (Engine.cs adds the pilot's key; Checks.CrewPath says which paths).
+let uiError = '';
+// Weather at the airport the pilot is at: the raw METAR, and the TAF on the same line when there is one. Asked at most every five minutes.
+let wxAt = 0, wxFor = null;
+function loadWeather(location) {
+  if (!location || (wxFor === location && Date.now() - wxAt < 300e3)) return;
+  wxFor = location; wxAt = Date.now();
+  crew('airport-weather').then((w) => {
+    if (wxFor !== location) return; // the pilot has moved on; this reply is for an airport they left
+    $('wx').hidden = !w.metar && !w.taf;
+    const parts = [document.createTextNode(`Weather at ${w.icao}: `)];
+    if (w.metar) parts.push(Object.assign(document.createElement('code'), { textContent: w.metar }));
+    if (w.taf) parts.push(document.createTextNode(' Forecast: '), Object.assign(document.createElement('code'), { textContent: w.taf }));
+    $('wx').replaceChildren(...parts);
+  }).catch(() => { if (wxFor === location) $('wx').hidden = true; }); // a failure for an airport the pilot has left changes nothing; no weather line rather than a broken one; wxAt stays set, so the next try is five minutes on
+}
+
+async function crew(path, body) {
+  const r = await fetch('/crew/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `The crew centre replied ${r.status}. Try again in a moment.`);
+  uiError = '';
+  return j;
+}
+// Shows a button as working (disabled, "Booking…") and returns a function that puts it back.
+const busy = (btn, text) => {
+  const was = btn.textContent;
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = text;
+  return () => { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = was; };
+};
+// A short success message under the top bar (role=status), gone after 6 s.
+let notice = '', noticeTimer;
+const say = (text) => { notice = text; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { notice = ''; }, 6000); };
+// Runs a crew centre action with its button busy, says what happened or shows the error, then picks up the new bookings.
+const act = (fn, btn, text) => async () => {
+  const undo = btn ? busy(btn, text) : () => {};
+  try { say(await fn()); } catch (e) { uiError = e.message; }
+  await post('/refresh');
+  undo();
+};
+let pending = null; // the data-post action in flight, e.g. '/file'
+
+function show(name) {
+  view = name; uiError = '';
+  for (const v of ['home', 'book', 'bookings', 'settings']) $(v).hidden = v !== name;
+  if (name === 'book') loadBook();
+  for (const b of $('nav').querySelectorAll('button')) {
+    if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+}
+
+// ---------- Book ----------
+let map = null;
+async function loadBook() {
+  if (!map) { $('routeList').setAttribute('aria-busy', 'true'); $('routeList').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Loading flights…' })); }
+  try { map = await crew('book/map'); } catch (e) {
+    uiError = e.message; $('bookWhere').textContent = "Couldn't load flights. Check your connection and open Book again.";
+    if (!map) $('routeList').replaceChildren();
+    return;
+  } finally { $('routeList').removeAttribute('aria-busy'); }
+  airportsAt = new Map(map.airports.map((a) => [a.icao, a]));
+  const names = new Map(map.airports.map((a) => [a.icao, a.name]));
+  map.name = (icao) => names.get(icao) || icao;
+  $('jumpTo').replaceChildren(...map.airports.filter((a) => a.icao !== map.location && a.jumpseat !== false).sort((a, b) => a.icao.localeCompare(b.icao))
+    .map((a) => new Option(`${a.icao} · ${a.name}${a.hub ? ' (hub)' : ''}`, a.icao)));
+  renderBook();
+}
+function renderBook() {
+  if (!map) return;
+  $('bookFrom').textContent = map.location;
+  $('bookWhere').textContent = `You're at ${map.location} (${map.name(map.location)}). Book a flight, then start it from Bookings.`;
+  const words = $('bookSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const here = map.routes.filter((r) => r.dep === map.location);
+  const shown = here.filter((r) => words.every((w) => `${r.flight} ${r.arr} ${map.name(r.arr)} ${r.aircraft || ''}`.toLowerCase().includes(w)));
+  const booked = new Set((s ? s.bookings : map.bookings).map((b) => `${b.flight} ${b.dep} ${b.arr}`));
+  $('bookCount').textContent = here.length ? `${shown.length} of ${here.length}` : '';
+  $('routeList').replaceChildren(...(shown.length ? shown.map((r) => {
+    const li = document.createElement('li'), d = document.createElement('div');
+    d.append(Object.assign(document.createElement('b'), { textContent: `${r.flight}  ${r.dep} → ${r.arr}` }),
+      Object.assign(document.createElement('div'), { className: 'muted', textContent: `${map.name(r.arr)} · ${r.aircraft || 'Any aircraft'}` }));
+    const isBooked = booked.has(`${r.flight} ${r.dep} ${r.arr}`);
+    const btn = Object.assign(document.createElement('button'), { className: isBooked ? 'btn alt' : 'btn', textContent: isBooked ? 'Booked' : 'Book' });
+    btn.disabled = isBooked;
+    btn.onclick = act(async () => { await crew('book', { route_id: r.id }); show('bookings'); return `Booked ${r.flight} to ${r.arr}. Start it here when you're at the gate.`; }, btn, 'Booking…');
+    li.append(d, btn); return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'muted',
+    textContent: here.length ? 'No flights match your search.' : `No flights leave ${map.location}. Jumpseat to another airport below.` })]));
+}
+$('bookSearch').addEventListener('input', renderBook);
+$('jumpForm').onsubmit = (e) => {
+  e.preventDefault();
+  const to = $('jumpTo').value;
+  if (s && s.flight) return; // hidden while flying (see refresh)
+  if (to && confirm(`Jumpseat to ${to}? Your open bookings from ${map.location} can't be flown from there.`))
+    act(async () => { await crew('jumpseat', { icao: to }); $('bookSearch').value = ''; await loadBook(); return `You're now at ${to}.`; },
+      e.submitter || e.target.querySelector('button'), 'Moving…')();
+};
+
+function startButton(b) {
+  const btn = Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Start flight' });
+  btn.disabled = !s.sample;
+  btn.title = s.sample ? '' : 'Start your simulator first';
+  btn.onclick = async () => {
+    const undo = busy(btn, 'Starting…');
+    await post('/start', { booking_id: b.id });
+    undo();
+    if (s.flight) { show('home'); say(`Tracking ${b.flight}. Fly safe!`); } // failed: the error shows and the pilot stays put
+  };
+  return btn;
+}
+function cancelButton(b) {
+  const btn = Object.assign(document.createElement('button'), { className: 'btn alt', textContent: 'Cancel', title: `Cancel ${b.flight}` });
+  btn.onclick = () => confirm(`Cancel your booking for ${b.flight} ${b.dep} → ${b.arr}?`)
+    && act(async () => { await crew('book/cancel', { id: b.id }); return `Cancelled ${b.flight}.`; }, btn, 'Cancelling…')();
+  return btn;
+}
+const bookingText = (b) => { const d = document.createElement('div');
+  d.append(Object.assign(document.createElement('b'), { textContent: `${b.flight}  ${b.dep} → ${b.arr}` }),
+    Object.assign(document.createElement('div'), { className: 'muted', textContent: b.aircraft || 'Any aircraft' }),
+    b.simbrief ? Object.assign(document.createElement('a'), { href: b.simbrief, target: '_blank', rel: 'noopener', textContent: 'Plan in SimBrief', style: 'font-size:.85rem' }) : ''); return d; };
+
+async function refresh() {
+  s = await (await fetch('/state')).json();
+  // Offline but logged in counts as signed in: the flight keeps tracking, the banner explains, nothing asks to log in.
+  const signedIn = s.config.hasKey && (s.pilot || s.offline), pilot = s.pilot || { name: '', location: null };
+  $('offline').hidden = !(s.offline && s.config.hasKey);
+  if (!signedIn && view !== 'settings') show('settings');
+  else if (!view) show('home');
+  $('nav').hidden = !signedIn;
+
+  // The app updates itself when it opens (Engine.cs CheckForUpdate); the link is for when it can't.
+  $('update').hidden = !s.update;
+  const updateText = { downloading: `Downloading version ${s.update}… ${s.updateProgress}%`,
+    ready: `Version ${s.update} is downloaded. It installs the next time you open ACARS, so this flight isn't interrupted.`,
+    installing: `Installing version ${s.update}. ACARS closes and reopens in a moment.` }[s.updateStatus] || `Version ${s.update} is out.`;
+  if ($('updateText').textContent !== updateText) $('updateText').textContent = updateText;
+  $('updateManual').hidden = ['downloading', 'ready', 'installing'].includes(s.updateStatus);
+  // Only rewritten when the text changes, so screen readers announce it once; a new error is scrolled into view.
+  const err = uiError || s.error;
+  if ($('error').textContent !== err) { $('error').textContent = err; $('error').hidden = !err; if (err) $('error').scrollIntoView({ block: 'nearest' }); }
+  if ($('notice').textContent !== notice) $('notice').textContent = notice;
+  $('notice').hidden = !notice || !!err;
+  $('sim').classList.toggle('on', !!s.sim);
+  $('simName').textContent = s.sim ? `${s.sim} connected` : 'Simulator not connected';
+  $('aircraft').textContent = s.aircraft || (s.sim ? 'Aircraft loaded' : 'Start MSFS, P3D, FSX or X-Plane');
+  for (const a of document.querySelectorAll('[data-crew]')) a.href = s.config.server.replace(/\/$/, '') + a.dataset.crew;
+
+  // settings
+  $('settingsTitle').textContent = signedIn ? 'Settings' : 'Welcome to vQFA ACARS';
+  $('settingsSub').textContent = signedIn ? 'Your vQFA account in this app.' : 'Log in with your vQFA crew centre account to get started.';
+  $('account').hidden = !signedIn;
+  $('options').hidden = !signedIn; // Discord and Sounds: the options after login
+  if (!discordSaving) $('discordOn').checked = s.discord.on;
+  if (!soundSaving) $('soundOn').checked = s.sound;
+  renderMessages();
+  if ($('discordStatus').textContent !== s.discord.status) $('discordStatus').textContent = s.discord.status;
+  $('welcome').hidden = signedIn;
+  $('steps').hidden = signedIn || !!s.connect; // the code card has its own steps
+  if (signedIn) $('pilotName').textContent = pilot.name || 'Your vQFA account (offline)';
+  $('connecting').hidden = !s.connect;
+  $('loginCard').hidden = !!s.connect || signedIn;
+  if (s.connect) {
+    $('code').textContent = s.connect.code;
+    $('codeExpires').textContent = `This code works for ${Math.max(0, Math.ceil((s.connect.expires - Date.now()) / 60000))} more minutes.`;
+  }
+  if (!signedIn) return;
+
+  // home
+  const hour = new Date().getHours();
+  $('greeting').textContent = `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}${pilot.name ? `, ${pilot.name.split(' ')[0]}` : ''}`;
+  $('version').textContent = `${pilot.location ? `You're at ${pilot.location} · ` : ''}vQFA ACARS ${s.version}`;
+  loadWeather(pilot.location);
+
+  const f = s.flight, x = s.sample || {};
+  // No jumpseat mid-flight: the PIREP's booking must leave from where the pilot is (core/pireps.js), so moving would make it unfileable.
+  $('jumpCard').hidden = !!f;
+  $('flying').hidden = !f; $('next').hidden = !!f;
+  if (f) {
+    $('flightTitle').textContent = f.booking.flight;
+    renderLog($('logBox'), $('logSum'), $('logList'), f.log);
+    $('flightRoute').textContent = `${f.booking.dep} → ${f.booking.arr}${f.booking.aircraft ? ` · ${f.booking.aircraft}` : ''}`;
+    let [phase, tone] = PHASES[f.phase] || [f.phase, ''];
+    if (f.phase === 'airborne' && s.sample) phase = x.vsFpm > 300 ? 'Climbing' : x.vsFpm < -300 ? 'Descending' : 'Cruising';
+    // Distance and ETA to the arrival airport, straight line at the current ground speed.
+    if (!airportsAt && !airportsAsked) {
+      airportsAsked = true;
+      crew('book/map').then((m) => { airportsAt = new Map(m.airports.map((a) => [a.icao, a])); })
+        .catch(() => setTimeout(() => { airportsAsked = false; }, 60000));
+    }
+    const arr = airportsAt && airportsAt.get(f.booking.arr), togo = arr && s.sample ? nmBetween(x, arr) : null;
+    $('togo').textContent = fmt(togo, ' nm');
+    // Progress bar: share of the straight-line distance covered (100% once landed); hidden until both airports are known.
+    const dep = airportsAt && airportsAt.get(f.booking.dep), total = dep && arr ? nmBetween(dep, arr) : 0;
+    const pct = f.landing != null ? 100 : total > 0 && togo != null ? Math.round(Math.min(1, Math.max(0, 1 - togo / total)) * 100) : null;
+    $('progress').hidden = pct == null;
+    if (pct != null) {
+      $('progressDone').style.width = `${pct}%`; $('progressPlane').style.left = `${pct}%`;
+      $('progressBar').setAttribute('aria-valuenow', pct); $('progressBar').setAttribute('aria-valuetext', `${pct}% of the way to ${f.booking.arr}`);
+      $('progressDep').textContent = f.booking.dep; $('progressArr').textContent = f.booking.arr; $('progressPct').textContent = `${pct}%`;
+    }
+    const order = ['boarding', 'taxi', 'airborne', 'landed'], at = order.indexOf(f.phase);
+    for (const li of $('phases').children) {
+      const i = order.indexOf(li.dataset.phase);
+      li.classList.toggle('past', i < at);
+      if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    }
+    $('eta').textContent = togo != null && x.gsKt > 50 && f.landing == null
+      ? new Date(Date.now() + togo / x.gsKt * 3600e3).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '–';
+    const t = s.tracking || {}, ago = t.positionAt ? Math.round((Date.now() - t.positionAt) / 1000) : null;
+    $('live').textContent = t.positionError ? 'Not sent' : ago == null ? 'Waiting' : ago < 90 ? `${ago} s ago` : `${Math.round(ago / 60)} min ago`;
+    $('live').className = t.positionError || ago > 90 ? 'warn' : '';
+    $('live').title = t.positionError ? `Couldn't reach the crew centre (${t.positionError}). It retries every 20 s; your PIREP isn't affected.` : '';
+    $('phase').textContent = phase; $('phase').className = `pill ${tone}`;
+    $('alt').textContent = fmt(x.altFt, ' ft'); $('gs').textContent = fmt(x.gsKt, ' kt'); $('vs').textContent = fmt(x.vsFpm, ' fpm');
+    $('hdg').textContent = fmt(x.hdg == null ? null : ((x.hdg % 360) + 360) % 360, '°');
+    $('fuel').textContent = `${f.fuelUsed} kg`; $('timer').textContent = f.blocksOff ? mins(Date.now() - f.blocksOff) : '–';
+    $('landingNow').hidden = f.landing == null;
+    if (f.landing != null) {
+      const l = landing(f.landingRate, f.landingG, f.landingPitch, f.landingRoll, f.landingGs, f.contacts);
+      $('landingBig').textContent = l.big; $('landingSmall').textContent = l.small;
+      if (f.verdict) verdict($('landingVerdict'), f.verdict); // set by app/Flight.cs; missing only on a flight saved by an older app version
+    }
+    const warn = !s.sim ? 'Simulator disconnected. Start it again and load the same flight: tracking carries on where it stopped.'
+      : x.simRate > 1 || f.maxSimRate > 1 ? 'Sim rate above 1× is flagged for review.' : f.slew ? 'Slew was used: flagged for review.' : x.paused ? 'Paused: pause time is recorded in your PIREP.' : '';
+    $('checkWarn').hidden = !warn; $('checkWarn').textContent = warn;
+    $('fileBtn').disabled = f.landing == null || pending === '/file';
+    $('fileBtn').textContent = pending === '/file' ? 'Filing PIREP…' : 'File PIREP';
+    if (pending === '/file') $('fileBtn').setAttribute('aria-busy', 'true'); else $('fileBtn').removeAttribute('aria-busy');
+    $('fileHint').textContent = f.landing == null ? 'Land and park, then file. Your position goes to the live map every 20 s.' : 'Parked? File it now. Staff review it on the crew centre.';
+  }
+  // The booking lists are rebuilt only when they change: rebuilding every second could swallow a click or move keyboard focus.
+  const listKey = JSON.stringify([s.bookings, !!f, !!s.sample]);
+  const listsChanged = listKey !== lastListKey;
+  lastListKey = listKey;
+  if (!f && listsChanged) {
+    const b = s.bookings[0];
+    const body = $('nextBody');
+    if (b) body.replaceChildren(bookingText(b), startButton(b));
+    else body.replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: pilot.location
+        ? `No open bookings from ${pilot.location}. Pick a route from here, or jumpseat to another airport. Bookings you make show up here.`
+        : 'No open bookings. Book one and it shows up here.', style: 'margin:0' }),
+      Object.assign(document.createElement('button'), { className: 'btn alt', textContent: 'Book a flight', onclick: () => show('book') }));
+  }
+
+  const L = s.lastFlight;
+  $('last').hidden = !L;
+  if (L) {
+    $('lastTitle').textContent = `${L.flight} ${L.dep} → ${L.arr} · ${date(L.date)} · PIREP ${L.pirepId ? `#${L.pirepId} ` : ''}filed${L.network ? ` (${L.network})` : ''}`;
+    const l = landing(L.rate, L.g, L.pitch, L.roll, L.gs, L.contacts);
+    $('lastBig').textContent = l.big; $('lastSmall').textContent = l.small; verdict($('lastVerdict'), L.verdict);
+    const scored = typeof L.score === 'number';
+    $('lastScoreBox').hidden = !scored;
+    if (scored) {
+      const [, name, tone] = GRADES.find(([min]) => L.score >= min);
+      $('lastScore').textContent = `${L.score}/100`;
+      verdict($('lastGrade'), { text: name, tone });
+      const notes = L.scoreNotes || [], key = JSON.stringify(notes);
+      if ($('lastNotes').dataset.key !== key) {
+        $('lastNotes').dataset.key = key;
+        $('lastNotes').replaceChildren(...(notes.length ? notes.map((n) => {
+          const li = document.createElement('li');
+          li.append(n.text, Object.assign(document.createElement('span'), { textContent: `−${n.points}` }));
+          return li;
+        }) : [Object.assign(document.createElement('li'), { textContent: 'Nothing lost points. Nice flying!' })]));
+      }
+    }
+    renderLog($('lastLogBox'), $('lastLogSum'), $('lastLogList'), L.log);
+    $('lastLink').hidden = !L.pirepId;
+    if (L.pirepId) $('lastLink').href = `${s.config.server.replace(/\/$/, '')}/pirep?id=${encodeURIComponent(L.pirepId)}`;
+  }
+
+  // bookings
+  if (listsChanged) $('bookingList').replaceChildren(...(s.bookings.length ? s.bookings.map((b) => {
+    const li = document.createElement('li'); li.append(bookingText(b), f ? '' : startButton(b), f ? '' : cancelButton(b)); return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'muted', textContent: 'No open bookings yet.' })]));
+}
+let lastListKey = null;
+
+// ---------- Messages to staff, during a flight ----------
+// Sent through the crew centre (Checks.CrewPath). A reply that arrives after the first load plays the chime, if Sounds are on.
+// msgGen changes on every sign-out, so a list fetched for one pilot is never shown to the next one who logs in on this PC.
+let msgs = null, msgKey = '', msgGen = 0;
+async function loadMessages() {
+  if (!s || !s.config.hasKey) { msgs = null; return; } // signed out: the next login starts fresh, with no chime for old replies
+  const gen = msgGen;
+  const r = await fetch('/crew/messages').catch(() => null);
+  if (!r || !r.ok) return; // offline or the crew centre is busy: the list keeps what it had
+  const list = (await r.json()).messages || [];
+  if (gen !== msgGen) return; // signed out while it loaded: that list belongs to the previous pilot
+  if (msgs && s.sound && host && list.some((m) => m.staff_reply && !msgs.some((o) => o.id === m.id && o.staff_reply))) host.postMessage('chime');
+  msgs = list;
+  renderMessages();
+}
+function renderMessages() {
+  const signedIn = !!(s && s.config.hasKey && (s.pilot || s.offline));
+  if (!signedIn) { msgs = null; msgGen++; } // checked every second (refresh): every account switch passes through here
+  const list = signedIn && msgs ? msgs : [], flying = signedIn && !!s.flight;
+  const key = JSON.stringify([list, flying, msgs !== null]);
+  if (key === msgKey) return; // rebuilt only when it changes, so a click isn't swallowed
+  msgKey = key;
+  $('messages').hidden = !flying && !list.length;
+  $('msgForm').hidden = !flying;
+  $('msgCount').textContent = list.length ? `${list.length} sent` : '';
+  const rows = list.map((m) => {
+    const li = document.createElement('li');
+    const status = m.staff_reply ? `Staff: ${m.staff_reply}` : m.pirep_id ? `Sent with PIREP #${m.pirep_id}. Waiting for staff.` : 'Waiting for staff.';
+    li.append(Object.assign(document.createElement('b'), { textContent: `${m.label} · ${m.dep} → ${m.arr}` }),
+      Object.assign(document.createElement('div'), { textContent: m.body }),
+      Object.assign(document.createElement('div'), { className: m.staff_reply ? '' : 'muted', textContent: status }));
+    return li;
+  });
+  // "Nothing sent yet." only once the list has loaded, so it doesn't flash before the first answer
+  if (msgs && !list.length) rows.push(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Nothing sent yet.' }));
+  $('msgList').replaceChildren(...rows);
+}
+$('msgForm').onsubmit = (e) => {
+  e.preventDefault();
+  const body = $('msgBody').value.trim();
+  if (!body) return;
+  act(async () => {
+    await crew('message', { kind: $('msgKind').value, body });
+    $('msgBody').value = '';
+    await loadMessages();
+    return 'Sent to staff. Their reply shows here.';
+  }, e.submitter || e.target.querySelector('button'), 'Sending…')();
+};
+let soundSaving = false; // as for Discord: the box shows the pilot's click until the app has saved it
+$('soundOn').onchange = async (e) => { soundSaving = true; try { await post('/sound', { on: e.target.checked }); } finally { soundSaving = false; refresh(); } };
+
+document.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-view]');
+  if (v) show(v.dataset.view);
+  const b = e.target.closest('[data-post]');
+  if (b && !pending && (!b.dataset.confirm || confirm(b.dataset.confirm))) {
+    const path = pending = b.dataset.post;
+    refresh(); // shows "Filing PIREP…" straight away
+    post(path).finally(() => {
+      pending = null;
+      if (path === '/file' && !s.flight && !s.error) say('PIREP filed. Staff review it on the crew centre.');
+      if (b.dataset.done && !s.error) say(b.dataset.done);
+      refresh();
+    });
+  }
+});
+let discordSaving = false; // the box shows the pilot's click until the app has saved it
+$('discordOn').onchange = async (e) => { discordSaving = true; try { await post('/discord', { on: e.target.checked }); } finally { discordSaving = false; refresh(); } };
+$('loginForm').onsubmit = (e) => { e.preventDefault(); post('/connect'); }; // always the crew centre built into the app
+// Once the app gets logged in from the browser, go to the home screen.
+let wasSignedIn = false;
+setInterval(() => { const now = !!(s && s.pilot); if (now && !wasSignedIn && view === 'settings' && !$('account').hidden) show('home'); wasSignedIn = now; }, 1000);
+// Only inside the vQFA ACARS window (app/Program.cs): the pin keeps the window on top of the simulator.
+const host = window.chrome && window.chrome.webview;
+if (host) {
+  $('pin').hidden = false;
+  $('pin').onclick = () => host.postMessage('pin');
+  host.addEventListener('message', (e) => {
+    const on = e.data === 'pinned';
+    $('pin').setAttribute('aria-pressed', String(on)); $('pinText').textContent = on ? 'On top: click to let it go' : 'Keep on top';
+  });
+}
+refresh().then(loadMessages); setInterval(refresh, 1000);
+setInterval(loadMessages, 15000); // replies from staff: the list refreshes and the chime plays here
+
+</script></body></html>

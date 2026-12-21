@@ -1,0 +1,244 @@
+/* vQFA Crew Centre: the "Timetable" design system.
+   The site reads like a printed airline timetable: paper and ink, a heavy rule above each section, hairlines between rows, figures
+   that line up, and codes (flight numbers, airports, discount codes) set as codes. Brand red has three jobs and no others: the one
+   primary action on a screen, the current page marker, and keyboard focus. Every colour is a token below, and tests/contrast.test.js
+   checks each pair the pages use, in light and dark mode. */
+:root {
+  --bg: #eeeee9; --card: #f7f7f4; --text: #1d2025; --muted: #53575e; --line: #cdcec6; --rule: #1d2025;
+  --brand: #c8102e; --brand-hover: #a50d25; --brand-text: #ffffff; --link: #c8102e; --focus: #c8102e;
+  --bar: #eeeee9; --bar-text: #1d2025; --bar-mark: #c8102e;
+  --ok: #1d7a3b; --bad: #b42318; --warn: #8a5300;
+  --row: #eceef2; --field: #ffffff; --field-line: #7f8795;
+  --serif: "Arial Black", "Franklin Gothic Heavy", "Helvetica Neue", Arial, sans-serif; /* display capitals: wide and heavy */
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+/* Dark mode: the same ink and paper, inverted. --brand is the fill behind white text (4.5:1); --link is for text and focus on dark. */
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #17191c; --card: #1f2226; --text: #ecebe6; --muted: #aab0b8; --line: #3a3e44; --rule: #ecebe6;
+    --brand: #b8243d; --brand-hover: #cc3350; --brand-text: #ffffff; --link: #ff8595; --focus: #ff8595;
+    --bar: #17191c; --bar-text: #ecebe6; --bar-mark: #ff8595;
+    --ok: #4cc26b; --bad: #ff8a80; --warn: #f2b84b;
+    --row: #1b2027; --field: #0e1114; --field-line: #6f7886; }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 var(--sans); } /* rem, not px: text follows the browser's text size */
+h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.15; letter-spacing: .03em; text-transform: uppercase; margin: 0 0 .5em; }
+h1 { font-size: clamp(2rem, 4.5vw, 2.75rem); }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.2rem; }
+p { margin: 0 0 1em; max-width: 68ch; }
+img { max-width: 100%; height: auto; }
+a { color: var(--link); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+::selection { background: var(--brand); color: var(--brand-text); } /* selected text stands out in the brand colour */
+
+/* The menu: the site name on the left, the links after it. The current page is marked (aria-current, set by /site.js). */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; min-height: 60px; padding: 0 max(16px, calc((100% - 1080px) / 2 + 16px));
+  background: var(--bar); color: var(--bar-text); border-bottom: 4px solid var(--rule); }
+header a { color: var(--bar-text); text-decoration: none; }
+.who { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: .8125rem; font-weight: 700; line-height: 1.2; }
+.who .muted-bar { opacity: .8; font-weight: 400; }
+/* The pilot's own links sit in a menu under their name, so the main bar keeps one row of site links. */
+.account { position: relative; }
+.account summary { list-style: none; cursor: pointer; border-radius: 4px; }
+.account summary::-webkit-details-marker { display: none; }
+.account summary::after { content: "▾"; margin-left: 4px; opacity: .8; }
+.account[open] summary, .account summary:hover { background: color-mix(in srgb, var(--bar-text) 10%, transparent); }
+.account .menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 190px; display: grid; padding: 6px; background: var(--bar);
+  border: 1px solid color-mix(in srgb, var(--bar-text) 25%, transparent); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+.account .menu a, .account .menu button.link { display: block; width: 100%; text-align: left; padding: 9px 12px; font: inherit; font-size: .875rem; font-weight: 600;
+  color: var(--bar-text); background: none; border: 0; border-radius: 4px; cursor: pointer; min-height: 0; }
+.account .menu a:hover, .account .menu button.link:hover { background: color-mix(in srgb, var(--bar-text) 10%, transparent); text-decoration: none; }
+.insignia { flex: none; }
+.brand { display: inline-flex; align-items: center; margin-right: auto; padding: 13px 0; font-weight: 700; }
+.brand img { display: block; width: 34px; height: 34px; border-radius: 6px; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; }
+header nav a, header nav button.link { display: inline-block; padding: 16px 10px 13px; font: inherit; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; line-height: 1.2;
+  color: var(--bar-text); background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; min-height: 0; cursor: pointer; opacity: .88;
+  text-decoration: none; }
+header nav a:hover, header nav button.link:hover { opacity: 1; text-decoration: none; }
+header nav a[aria-current="page"] { opacity: 1; font-weight: 700; border-bottom-color: var(--bar-mark); }
+header :focus-visible { outline-color: var(--bar-text); }
+
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 56px; overflow-wrap: anywhere; } /* a long name or word wraps instead of pushing the page sideways */
+footer { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
+footer p { margin: 0 0 12px; max-width: none; }
+footer nav { gap: 4px 20px; }
+
+/* Pages */
+.hero { padding: 8px 0 0; margin: 0 0 40px; }
+.hero p:first-of-type { font-size: 1.125rem; color: var(--muted); max-width: 60ch; }
+.hero .btn { margin: 0 8px 8px 0; }
+/* A section: a heavy rule above it, then its heading. Sections are not boxed, so a page reads as one ordered list of facts. */
+.card { margin: 0 0 40px; padding: 14px 0 0; border-top: 4px solid var(--rule); }
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+/* Forms and sign-in keep a panel, so the eye knows where the one thing to do is. */
+.narrow { max-width: 440px; margin: 32px auto; padding: 24px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--rule); border-radius: 4px; }
+.narrow h1 { font-size: 1.75rem; }
+.muted { color: var(--muted); }
+.error { margin: 0 0 14px; padding-left: 12px; border-left: 3px solid var(--bad); color: var(--bad); font-weight: 600; }
+.field-error { display: block; margin-top: 6px; font-size: .875rem; color: var(--bad); font-weight: 600; } /* message under a login field (assets/site.js) */
+input[aria-invalid="true"] { border-color: var(--bad); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Buttons. One primary per view (filled red). Most actions are outlined in ink. Destructive ones are red outlines, never red fills. */
+.btn, button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 2.5rem; padding: 6px 16px;
+  font: inherit; font-size: .9375rem; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer;
+  color: var(--brand-text); background: var(--brand); border: 1px solid var(--brand); border-radius: 4px;
+  transition: background-color .12s, border-color .12s, color .12s; } /* a label never breaks over two lines */
+.btn:hover, button:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+.btn.alt, button.alt { color: var(--text); background: transparent; border-color: var(--field-line); }
+.btn.alt:hover, button.alt:hover { color: var(--text); background: var(--row); border-color: var(--text); }
+.btn.danger, button.danger { color: var(--bad); background: transparent; border-color: var(--bad); }
+.btn.danger:hover, button.danger:hover { color: var(--bad); background: var(--row); border-color: var(--bad); }
+.small { min-height: 2rem; padding: 3px 12px; font-size: .875rem; }
+button.link { min-height: 0; padding: 0; color: var(--link); background: none; border: 0; border-radius: 0; text-decoration: underline; font-weight: 600; }
+button.link:hover { color: var(--link); background: none; }
+button[aria-disabled="true"] { opacity: .6; cursor: progress; } /* a form is already being sent (assets/site.js) */
+.btn.discord { background: #5865f2; border-color: #5865f2; color: #ffffff; }
+.btn.discord:hover { background: #4752c4; border-color: #4752c4; }
+.btn.google { background: #ffffff; border-color: #747775; color: #1f1f1f; }
+.btn.google:hover { background: #f2f3f4; border-color: #747775; }
+
+/* Keyboard focus is always visible, including on scrolling tables (.scroll, tabindex="0"). */
+:is(button, a, input, textarea, select, summary):focus-visible, .scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* "Skip to content": hidden until a keyboard user tabs onto it (views.js puts it first on every page). */
+.skip { position: absolute; left: 16px; top: -100px; z-index: 10; padding: 8px 12px; border-radius: 4px; background: var(--card);
+  color: var(--text); border: 2px solid var(--brand); font-weight: 600; }
+.skip:focus { top: 8px; }
+
+/* Forms */
+.inline { display: inline; }
+.stack { display: grid; gap: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 14px; }
+label { display: grid; gap: 6px; font-weight: 600; font-size: .875rem; }
+input:not([type="checkbox"]):not([type="radio"]), textarea, select { font: inherit; font-size: 1rem; font-weight: 400; color: var(--text);
+  background: var(--field); border: 1px solid var(--field-line); border-radius: 4px; padding: 6px 10px; min-height: 2.5rem; min-width: 0; }
+input[type="file"] { padding: 6px; }
+textarea { width: 100%; min-height: 5.5rem; }
+select { width: 100%; }
+.row input:not([type="checkbox"]) { width: 11em; }
+label.check { display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 1rem; cursor: pointer; }
+label.check input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--brand); }
+/* The agreement on the join forms: one readable sentence in its own box. Its text is a single <span> (views.js). */
+label.check.agree { align-items: flex-start; gap: 12px; padding: 12px 14px; line-height: 1.5; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+label.check.agree input { margin-top: .2rem; width: 1.2rem; height: 1.2rem; }
+label.check.agree a { font-weight: 600; }
+label.wide { flex-basis: 100%; }
+/* Admin create/edit forms: fields in columns, text areas across the full width, buttons on their own row (like the reference forms). */
+.admin-wrap { margin-bottom: 14px; }
+.form-group { border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 14px; }
+.form-group legend { font-weight: 700; padding: 0 6px; font-size: .9375rem; }
+.hint { display: block; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.req { color: var(--brand); margin-left: 2px; }
+.admin-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 20px; align-items: start; }
+.admin-form input:not([type="checkbox"]), .admin-form select { width: 100%; }
+.admin-form .wide, .admin-form label.check { grid-column: 1 / -1; }
+.form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 4px; }
+label > span.muted { font-weight: 400; font-size: .875rem; } /* a hint under a field label, not part of the bold label */
+.stack > button { justify-self: start; } /* a form's button is its own width, not the full width of the form */
+.row input[name="q"] { width: min(26em, 100%); } /* the route search box is the main box on its row */
+fieldset { border: 1px solid var(--line); border-radius: 4px; display: grid; gap: 8px; padding: 12px 16px; }
+details summary { cursor: pointer; font-weight: 600; margin: 12px 0; }
+.code { font-family: var(--mono); font-size: 1.4rem; letter-spacing: .3em; width: 8em; } /* a 2FA or app code typed by hand */
+
+/* Tables: a timetable. Numbers line up, the header sits on a rule, rows are separated by hairlines. */
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: middle; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: .8125rem; font-weight: 600; color: var(--muted); padding-top: 6px; border-bottom: 2px solid var(--rule); }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+tbody tr:hover td { background: var(--row); }
+small { font-size: .875rem; } /* notes under table cells */
+/* Row actions: grouped, right-aligned, one line. Edit and Hide are outlined; Delete is the red one. */
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.empty { margin: 0; padding: 18px 16px; color: var(--muted); border: 1px dashed var(--field-line); border-radius: 4px; }
+/* Status: a dot and a word, so it reads the same without colour. */
+.badge { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; white-space: nowrap; color: var(--text); }
+.badge::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--field-line); }
+.badge.ok::before { background: var(--ok); }
+.badge.bad::before { background: var(--bad); }
+.badge.warn::before { background: var(--warn); }
+.st-accepted { color: var(--ok); font-weight: 600; }
+.st-rejected { color: var(--bad); font-weight: 600; }
+.legs li.done { color: var(--ok); }
+
+/* Admin sections: tabs along a rule, the current one underlined in brand red. */
+nav.sub { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 0 36px; border-bottom: 1px solid var(--line); }
+nav.sub a { padding: 9px 8px 8px; margin-bottom: -1px; border-bottom: 3px solid transparent; color: var(--muted); font-size: .875rem; font-weight: 600; text-decoration: none; }
+nav.sub a:hover { color: var(--text); }
+nav.sub a[aria-current="page"] { color: var(--text); border-bottom-color: var(--brand); }
+
+/* Lists, weather and codes */
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.metar { list-style: none; padding: 0; margin: 0; }
+.metar li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+code { font-family: var(--mono); font-size: .9em; font-variant-numeric: slashed-zero; padding: 1px 6px; border-radius: 3px; background: var(--row); overflow-wrap: anywhere; }
+td code, th code { padding: 0; background: none; font-weight: 600; } /* codes in a table are plain figures, not chips */
+.scroll + p, table + p { margin-top: 14px; }
+td small { display: block; max-width: 58ch; white-space: normal; margin-top: 2px; } /* help text under a table row label wraps inside its cell */
+.map-layers { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; }
+.map-layers .check { display: block; margin: 6px 0; }
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin: 0 4px; box-sizing: border-box; }
+.key-net { border: 3px solid #1f6fd1; }
+.key-acars { background: #c8102e; }
+#map { height: 60vh; height: 60svh; min-height: 320px; border-radius: 4px; border: 1px solid var(--line); }
+#qr svg { width: 200px; height: 200px; }
+
+/* Stats: figures on a rule, not boxes */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 28px; }
+.stats div { padding: 10px 0 16px; border-top: 2px solid var(--rule); color: var(--muted); font-size: .875rem; }
+.stats b { display: block; font: 700 2rem/1.15 var(--serif); color: var(--text); font-variant-numeric: lining-nums tabular-nums; margin-bottom: 2px; }
+
+/* Partners (/partners, Admin > Partners). A logo sits on white whatever the theme, because most logos are drawn for a white page. */
+.partner { display: flex; gap: 20px; align-items: flex-start; }
+.partner > div { flex: 1; min-width: 0; }
+.partner h2 { margin: 0 0 6px; font-size: 1.3rem; }
+.partner p { margin: 6px 0 0; }
+.partner-logo { display: block; max-width: 160px; max-height: 96px; width: auto; height: auto; padding: 10px; box-sizing: content-box;
+  background: #ffffff; border: 1px solid var(--line); border-radius: 4px; }
+.thumb { display: block; width: 48px; height: 48px; object-fit: contain; padding: 3px; background: #ffffff; border: 1px solid var(--line); border-radius: 4px; }
+.discount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.discount code { user-select: all; padding: 4px 10px; font-size: 1rem; font-weight: 700; background: transparent; border: 1px dashed var(--field-line); } /* one click selects the whole code */
+.narrow-form { max-width: 560px; }
+
+@media (max-width: 760px) {
+  header { gap: 0; padding: 0 16px; }
+  .brand { padding: 12px 0 10px; margin-right: auto; }
+  .account { order: 1; } header nav { order: 2; }
+  header nav { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  header nav a, header nav button.link { white-space: nowrap; padding: 12px 10px 10px; }
+  nav.sub { flex-wrap: nowrap; overflow-x: auto; }
+  nav.sub a { white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  main { padding: 24px 16px 48px; }
+  th, td { padding: 8px 10px; }
+  th:first-child, td:first-child { padding-left: 0; }
+  .stats b { font-size: 1.6rem; }
+}
+@media (max-width: 480px) { .partner { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+/* Buttons: square, wide capitals, like the signage on a timetable board. */
+.btn, button, input[type="submit"] { text-transform: uppercase; letter-spacing: .05em; font-size: .8125rem; border-radius: 0; }
+
+/* Profile > Destination map (profile.js routeMap) */
+.route-map { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); --sea: #d7e3ea; --route: #6b7280; }
+@media (prefers-color-scheme: dark) { .route-map { --sea: #16212b; --route: #9aa3ad; } }
+.route-map .sea { fill: var(--sea); }
+.route-map image { opacity: .9; }
+@media (prefers-color-scheme: dark) { .route-map image { opacity: .4; } }
+.route-map path { fill: none; stroke-linecap: round; }
+.route-map .other { stroke: var(--route); opacity: .55; }
+.route-map .mine { stroke: var(--brand); }
+.route-map .apt { fill: var(--text); opacity: .7; }
+.route-map .dest { fill: var(--brand); }
+.route-map .here { fill: var(--brand); stroke: var(--card); stroke-width: .4; }
+.route-map text { fill: var(--text); font-family: var(--sans); font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: .6px; }

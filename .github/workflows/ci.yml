@@ -1,0 +1,84 @@
+name: CI
+
+# Tests every push and pull request. Pushes that only change docs don't start a run at all.
+on:
+  push:
+    paths-ignore: ['**.md', 'graphify-out/**', '.env.example']
+  pull_request:
+    paths-ignore: ['**.md', 'graphify-out/**', '.env.example']
+
+# The run's GitHub token can read the code and nothing else, so a compromised step can't push or change settings.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still going for the older one: you only pay for the latest.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # A pull request from a branch in this repo was already tested by its push; only test PRs from forks again.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10 # a hung test can't burn more than this
+    # The tests use a real MySQL server (the same one the site uses): a throwaway one for this run only.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: vqfa
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history, to compare with the previous commit
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install dependencies (the MySQL driver)
+        run: npm ci
+
+      # Lists the changed files in the run's summary, and decides which test sets below need to run.
+      - name: What changed
+        id: changed
+        shell: bash
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$base" HEAD)
+          else
+            files='(new branch or rewritten history: running everything)'; all=1
+          fi
+          { echo '### Changed files'; echo '```'; echo "$files"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          has() { [ -n "$all" ] || grep -qE "$1" <<< "$files"; }
+          if has '^(server\.js|core/|api/|web/(index|views)\.js|web/pages/|scripts/|tests/|package(-lock)?\.json|\.github/)'; then echo server=true >> "$GITHUB_OUTPUT"; fi
+          if has '^acars/'; then echo acars=true >> "$GITHUB_OUTPUT"; fi
+          if has '^(web/assets/|\.github/)'; then echo assets=true >> "$GITHUB_OUTPUT"; fi
+
+      - name: Logic tests (server code without the server)
+        if: steps.changed.outputs.server
+        run: npm run test:unit
+
+      - name: API tests (public API and ACARS app API)
+        if: steps.changed.outputs.server || steps.changed.outputs.acars
+        run: npm run test:api
+
+      - name: Website tests (pages, logins, staff, admin)
+        if: steps.changed.outputs.server || steps.changed.outputs.assets
+        run: npm run test:web
+
+      - name: Browser scripts have no syntax errors
+        if: steps.changed.outputs.assets
+        shell: bash
+        run: for f in web/assets/*.js; do node --check "$f"; done
+# The ACARS app (C#, Windows only) is tested in acars-build.yml; API integration tests also run when acars/ changes.

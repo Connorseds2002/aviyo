@@ -1,0 +1,133 @@
+# The Crew Centre with Docker: the website and the API as two containers from the image GitHub publishes
+# (.github/workflows/docker.yml), sharing one MySQL database (the db container):
+#   vqfa-acars-web  the website (BASE_URL), on HOST_PORT (3000)    vqfa-acars-api  the API (API_URL), on API_HOST_PORT (3001)
+#   vqfa-acars-db   MySQL 8.4, reachable only from the two containers above (no internet, no tunnel)
+# Settings come from the environment, so no .env file is needed:
+#  - Portainer: Stacks → Add stack → Repository (Compose path docker-compose.yml, the default). Add the settings under the stack's
+#    "Environment variables" (see .env.example for what each one does). DB_PASSWORD and DB_ROOT_PASSWORD are required.
+#    Registry: while the repository is private, add ghcr.io under Registries (your GitHub username and a token with read:packages).
+#    Auto update: turn on the stack's webhook with "Re-pull image" and save its URL on GitHub as the Actions secret PORTAINER_WEBHOOK_URL.
+#  - On a server without Portainer: put a filled-in .env next to this file (Compose reads it for the ${...} below), then
+#    docker compose up -d. To run your own build instead: docker build -t ghcr.io/connorseds2002/aviyo:latest . first.
+# Point your reverse proxy's or tunnel's two addresses at them: crew.vqfa.co.uk → http://vqfa-acars-web:3000 and
+# api.vqfa.co.uk → http://vqfa-acars-api:3000 from a container on the vqfa-acars network (see the end of this file), or
+# 127.0.0.1:3000 and 127.0.0.1:3001 from a proxy installed on the server itself.
+# Moving an old SQLite site across? README.md, "Moving an existing SQLite site to MySQL".
+
+x-settings: &settings
+  PORT: 3000
+  # The database is the db service below. Its password is DB_PASSWORD, set in the same place as the other settings.
+  DB_HOST: db
+  DB_PORT: 3306
+  DB_NAME: ${DB_NAME:-vqfa}
+  DB_USER: ${DB_USER:-vqfa}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD, the database password the website uses}
+  # Keep these on the volume, or a new image starts without its backups and installer.
+  BACKUP_DIR: /data/backups
+  ACARS_DIR: /data/acars
+  BASE_URL: ${BASE_URL:-}
+  API_URL: ${API_URL:-}
+  VA_NAME: ${VA_NAME:-Aviyo}
+  CALLSIGN_PREFIX: ${CALLSIGN_PREFIX:?Set CALLSIGN_PREFIX, the airline's callsign letters}
+  HUBS: ${HUBS:-}
+  ACARS_URL: ${ACARS_URL:-}
+  CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+  SUPPORT_URL: ${SUPPORT_URL:-}
+  LEGAL_COUNTRY: ${LEGAL_COUNTRY:-}
+  SENDMAIL: ${SENDMAIL:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  DISCORD_INVITE: ${DISCORD_INVITE:-}
+  DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+  DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+  DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+  DISCORD_ROLE_PERMS: ${DISCORD_ROLE_PERMS:-}
+  DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+  DISCORD_PILOT_ROLE_ID: ${DISCORD_PILOT_ROLE_ID:-}
+  DISCORD_MEMBERS_WEBHOOK: ${DISCORD_MEMBERS_WEBHOOK:-}
+  DISCORD_STAFF_WEBHOOK: ${DISCORD_STAFF_WEBHOOK:-}
+  DISCORD_FLIGHTS_WEBHOOK: ${DISCORD_FLIGHTS_WEBHOOK:-}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+  ACARS_MIN_VERSION: ${ACARS_MIN_VERSION:-}
+  ACARS_RELEASE_KEY: ${ACARS_RELEASE_KEY:-}
+  ACARS_GITHUB_REPO: ${ACARS_GITHUB_REPO:-}
+  ACARS_GITHUB_TOKEN: ${ACARS_GITHUB_TOKEN:-}
+  BOT_API_KEY: ${BOT_API_KEY:-}
+
+services:
+  db:
+    image: mysql:8.4
+    container_name: ${STACK_NAME:-aviyo}-acars-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD, the MySQL root password}
+      MYSQL_DATABASE: ${DB_NAME:-vqfa}
+      MYSQL_USER: ${DB_USER:-vqfa}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD, the database password the website uses}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - database
+    volumes:
+      - vqfa-mysql:/var/lib/mysql
+
+  web:
+    image: ghcr.io/connorseds2002/aviyo:latest
+    container_name: ${STACK_NAME:-aviyo}-acars-web # fixed names, so a tunnel or proxy on the vqfa-acars network finds them after every update
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *settings
+      SERVE: web
+    # Ports listen on this machine only (your reverse proxy adds X-Forwarded-For, which the login limits trust;
+    # opened to the internet, anyone could fake it). HOST_BIND=0.0.0.0 opens them to the network: only behind a firewall.
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+    networks:
+      - default
+      - database
+    volumes:
+      - vqfa-data:/data
+
+  api:
+    image: ghcr.io/connorseds2002/aviyo:latest
+    container_name: ${STACK_NAME:-aviyo}-acars-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *settings
+      SERVE: api
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${API_HOST_PORT:-3001}:3000"
+    networks:
+      - default
+      - database
+    volumes:
+      - vqfa-data:/data
+
+# A fixed network name. A tunnel or proxy in its own container joins it once (Portainer → Containers → cloudflared → Join network
+# → vqfa-acars) and reaches http://vqfa-acars-web:3000 and http://vqfa-acars-api:3000; updates recreate these two, not it.
+# The database has its own network with no internet access, so only the website and API containers can reach it.
+networks:
+  default:
+    name: ${STACK_NAME:-aviyo}-acars
+  database:
+    internal: true
+
+volumes:
+  vqfa-data:
+  vqfa-mysql:
