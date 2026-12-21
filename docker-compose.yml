@@ -28,7 +28,7 @@ x-settings: &settings
   BASE_URL: ${BASE_URL:-}
   API_URL: ${API_URL:-}
   VA_NAME: ${VA_NAME:-Aviyo}
-  CALLSIGN_PREFIX: ${CALLSIGN_PREFIX:?Set CALLSIGN_PREFIX, the airline's callsign letters}
+  CALLSIGN_PREFIX: ${CALLSIGN_PREFIX:-AVY}
   HUBS: ${HUBS:-}
   ACARS_URL: ${ACARS_URL:-}
   CONTACT_EMAIL: ${CONTACT_EMAIL:-}
