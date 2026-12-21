@@ -49,3 +49,11 @@ test('update from GitHub: a release without the installer, or a file that is not
   await assert.rejects(pullFromGitHub(github({ body: Buffer.alloc(600_000) }), folder()), /not the ACARS installer/);
   assert.equal(existsSync(folder()), false);
 });
+
+test('update from GitHub: a letter at the end of the version counts (0.0.1 < 0.0.1A < 0.0.1B < 0.0.2)', async () => {
+  const setup = folder();
+  for (const version of ['0.0.1', '0.0.1A', '0.0.1B']) assert.equal((await pullFromGitHub(github({ version }), setup)).version, version);
+  await assert.rejects(pullFromGitHub(github({ version: '0.0.1A' }), setup), /already published/);
+  assert.equal((await pullFromGitHub(github({ version: '0.0.2' }), setup)).version, '0.0.2');
+  await assert.rejects(pullFromGitHub(github({ version: '0.0.3AB' }), setup), /not a version number/);
+});

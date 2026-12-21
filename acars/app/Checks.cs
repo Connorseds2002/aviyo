@@ -35,17 +35,18 @@ static class Checks
         return m.Success ? "/api/acars/" + m.Groups[1].Value : null;
     }
 
-    // > 0 if version a is newer than b ("1.10.0" > "1.9.2").
+    // > 0 if version a is newer than b ("1.10.0" > "1.9.2"). A letter at the end counts last: 0.0.1 < 0.0.1A < 0.0.1B < 0.0.2.
     public static int CompareVersions(string a, string b)
     {
-        var x = a.Split('.'); var y = b.Split('.');
+        string la = Regex.Match(a, "[A-Za-z]$").Value.ToUpperInvariant(), lb = Regex.Match(b, "[A-Za-z]$").Value.ToUpperInvariant();
+        var x = a.Substring(0, a.Length - la.Length).Split('.'); var y = b.Substring(0, b.Length - lb.Length).Split('.');
         for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
         {
             int p, q;
             int.TryParse(i < x.Length ? x[i] : "0", out p); int.TryParse(i < y.Length ? y[i] : "0", out q);
             if (p != q) return p.CompareTo(q);
         }
-        return 0;
+        return string.CompareOrdinal(la, lb);
     }
 
     // What to do about the crew centre's version when the app opens: "" nothing (up to date, or not a plain version number),
@@ -53,7 +54,7 @@ static class Checks
     // or "download" (fetch it, check the hash, install).
     public static string UpdatePlan(string latest, string current, string sha256, int failedInstalls)
     {
-        if (latest == null || !Regex.IsMatch(latest, @"^\d{1,5}(\.\d{1,5}){0,3}$") || CompareVersions(latest, current) <= 0) return "";
+        if (latest == null || !Regex.IsMatch(latest, @"^\d{1,5}(\.\d{1,5}){0,3}[A-Za-z]?$") || CompareVersions(latest, current) <= 0) return "";
         if (sha256 == null || !Regex.IsMatch(sha256, "^[0-9a-f]{64}$") || failedInstalls >= 2) return "manual";
         return "download";
     }

@@ -104,14 +104,15 @@ export function nmBetween(lat1, lon1, lat2, lon2) {
 }
 
 // 1763389200000 -> "2025-11-17 14:20Z"
-// > 0 if version a is newer than b ("1.10.0" > "1.9.2"). Same rule as the app's Checks.CompareVersions.
+// > 0 if version a is newer than b ("1.10.0" > "1.9.2"). A letter at the end counts last: 0.0.1 < 0.0.1A < 0.0.1B < 0.0.2. Same rule as the app's Checks.CompareVersions.
 export function compareVersions(a, b) {
   const x = String(a).split('.'), y = String(b).split('.');
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
     if (d) return Math.sign(d);
   }
-  return 0;
+  const letter = (v) => (/[a-z]$/i.exec(v)?.[0].toUpperCase().charCodeAt(0) ?? 0);
+  return Math.sign(letter(a) - letter(b));
 }
 
 export const when = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + 'Z';

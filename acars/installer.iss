@@ -16,7 +16,8 @@ AppName={#Name} ACARS
 AppVersion={#Version}
 AppVerName={#Name} ACARS {#Version}
 AppPublisher={#Name}
-VersionInfoVersion={#Version}
+; Windows only takes numbers here: 0.0.1 for 0.0.1A.
+VersionInfoVersion={#NumericVersion}
 DefaultDirName={autopf}\{#Name} ACARS
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest

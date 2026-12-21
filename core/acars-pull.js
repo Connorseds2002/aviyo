@@ -45,7 +45,7 @@ export async function pullFromGitHub(fetchImpl = fetch, setup = fileURLToPath(AC
 
   // Downloads use the asset's API address (asset.url) with the octet-stream type: that works for a private repository too.
   const version = (await (await get(txt.url, 'application/octet-stream')).text()).trim();
-  if (!/^\d{1,5}(\.\d{1,5}){0,3}$/.test(version)) bad(`The release's version.txt says "${version.slice(0, 20)}", not a version number.`);
+  if (!/^\d{1,5}(\.\d{1,5}){0,3}[A-Za-z]?$/.test(version)) bad(`The release's version.txt says "${version.slice(0, 20)}", not a version number.`);
   const live = existsSync(`${dir}/version.txt`) ? readFileSync(`${dir}/version.txt`, 'utf8').trim() : null;
   if (live && compareVersions(version, live) < 0) bad(`Version ${live} is already published; ${version} is older.`);
   if (live === version) return { version, sha256: null, unchanged: true };

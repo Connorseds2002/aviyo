@@ -180,6 +180,8 @@ static class FlightTest
         Equal("/api/acars/messages", Checks.CrewPath("/crew/messages"), "the replies passed on");
         Equal(null, Checks.CrewPath("/crew/messages/1"), "one message by id not passed on");
         Equal(true, Checks.CompareVersions("1.10.0", "1.9.2") > 0 && Checks.CompareVersions("1.0", "1.0.0") == 0, "versions compare as numbers");
+        Equal(true, Checks.CompareVersions("0.0.1A", "0.0.1") > 0 && Checks.CompareVersions("0.0.1B", "0.0.1a") > 0 && Checks.CompareVersions("0.0.2", "0.0.1B") > 0 && Checks.CompareVersions("0.0.1A", "0.0.1A") == 0, "a letter at the end counts last");
+        Equal("download", Checks.UpdatePlan("0.0.1B", "0.0.1A", new string('a', 64), 0), "a version with a letter is offered as an update");
 
         // Automatic updates (Checks.UpdatePlan, HashMatches).
         var hash = new string('a', 64);

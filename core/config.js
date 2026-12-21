@@ -32,7 +32,7 @@ export const ACARS_URL = env.ACARS_URL || '/acars';
 export const DEFAULT_HUBS = (env.HUBS || 'YSSY,YMML,YBBN,YPPH').split(',');
 // The oldest ACARS app allowed to start flights. Older apps (and ones from before 1.1.0, which don't say their version) can still
 // finish and file a flight already in the air, but are asked to update before anything else. Unset = every version works.
-export const ACARS_MIN_VERSION = /^\d{1,5}(\.\d{1,5}){0,3}$/.test(env.ACARS_MIN_VERSION || '') ? env.ACARS_MIN_VERSION : '';
+export const ACARS_MIN_VERSION = /^\d{1,5}(\.\d{1,5}){0,3}[A-Za-z]?$/.test(env.ACARS_MIN_VERSION || '') ? env.ACARS_MIN_VERSION : '';
 if (env.ACARS_MIN_VERSION && !ACARS_MIN_VERSION) console.warn('ACARS_MIN_VERSION is not a version number like 1.1.0, so every app version is allowed.');
 // The installer pilots download, with version.txt beside it: acars/dist (where `npm run build` in acars/ puts it), or ACARS_DIR,
 // e.g. a folder on the host's persistent volume so a release uploaded by the GitHub build (ACARS_RELEASE_KEY) survives a redeploy.

@@ -40,7 +40,7 @@ async function receive(req, file) {
 export default {
   'POST /api/release/acars': async (req, res, user, f) => {
     const version = String(f.version || ''), sha256 = String(f.sha256 || '').toLowerCase();
-    if (!/^\d{1,5}(\.\d{1,5}){0,3}$/.test(version)) bad('version must look like 1.2.0');
+    if (!/^\d{1,5}(\.\d{1,5}){0,3}[A-Za-z]?$/.test(version)) bad('version must look like 1.2.0');
     if (!/^[0-9a-f]{64}$/.test(sha256)) bad('sha256 must be the installer\'s SHA-256 in hex');
     // Never backwards: apps only update to a newer version, so publishing an older one would just strand new installs on it.
     const live = acarsVersion();

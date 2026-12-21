@@ -65,7 +65,7 @@ export function flightChecks(f, r, { version = '0', latest = null, fleet = [], t
   // Readings that went missing or didn't fit
   if (sent !== null && sent > events.length) flag('log-dropped', `${sent - events.length} flight log entr${sent - events.length === 1 ? 'y was' : 'ies were'} dropped as malformed`);
   if (events.length >= 300) flag('log-full', 'The flight log reached its 300-entry limit, so the rest of the flight wasn\'t logged', false);
-  if (compareVersions(version, '1.5.0') >= 0) {
+  if (compareVersions(version, '0.0.1') >= 0) { // every Aviyo app sends a flight log; other clients send no version
     if (!events.length) flag('no-log', 'No flight log was sent');
     else if (r.reported && !['landing', 'strobe', 'beacon', 'nav', 'taxi'].some((k) => r.reported.includes(k))) flag('no-lights', 'The simulator never reported the lights');
     else if (r.reported && !['landing', 'strobe', 'beacon', 'nav'].every((k) => r.reported.includes(k))) {

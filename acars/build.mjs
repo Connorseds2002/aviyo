@@ -119,7 +119,7 @@ const ISCC = `${await nuget('tools.innosetup', '6.4.3')}/tools/ISCC.exe`;
 rmSync('dist/vqfa-acars-setup.exe', { force: true });
 // Signed: Inno runs the sign command ($f = the file, $q = a quote) on the setup and on the uninstaller it puts in the app folder.
 const innoSign = SIGN && ['/DSign', `/Ssigntool=$q${SIGN[0]}$q ${SIGN.slice(1).map((a) => (a.includes(' ') ? `$q${a}$q` : a)).join(' ')} $f`];
-execFileSync(ISCC, ['/Q', `/DVersion=${version}`, `/DName=${VA_NAME}`, `/DAppGuid=${APP_GUID}`, ...(ICON ? [`/DIcon=${ICON}`] : []), ...(innoSign || []), 'installer.iss'], { stdio: 'inherit' });
+execFileSync(ISCC, ['/Q', `/DVersion=${version}`, `/DNumericVersion=${version.replace(/[A-Za-z]$/, '')}`, `/DName=${VA_NAME}`, `/DAppGuid=${APP_GUID}`, ...(ICON ? [`/DIcon=${ICON}`] : []), ...(innoSign || []), 'installer.iss'], { stdio: 'inherit' });
 // The crew centre reads this to tell older apps an update is out. Upload it together with the installer.
 writeFileSync('dist/version.txt', version);
 console.log('Built dist/vqfa-acars-setup.exe and dist/version.txt (upload both to the server): pilots run the setup to install or update' + (SIGN ? ' (signed)' : ' (unsigned: Windows SmartScreen warns until you set up code signing, see the top of build.mjs)'));
