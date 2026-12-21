@@ -1,5 +1,5 @@
 // Pages anyone can see without logging in: home, ACARS download, live map, routes, tours, events.
-import { VA_NAME, VA_SLUG } from '../../../core/brand.js';
+import { VA_NAME } from '../../../core/brand.js';
 import { existsSync } from 'node:fs';
 import { ACARS_URL, ACARS_SETUP, DISCORD, PREFIX } from '../../../core/config.js';
 import { html, when, toId } from '../../../core/lib.js';
@@ -50,9 +50,9 @@ ${events.length ? html`<section class="card"><h2>Upcoming events</h2>
   'GET /acars': async (req, res, user) => await layout('ACARS', user, html`<section class="card"><h1>${VA_NAME} ACARS</h1>
 <p>Tracks your flight in MSFS 2020/2024, Prepar3D, FSX and X-Plane 11/12, then files your PIREP automatically.</p>
 ${existsSync(ACARS_SETUP)
-    ? html`<p><a class="btn" href="/download/vqfa-acars-setup.exe">Download for Windows</a></p>`
+    ? html`<p><a class="btn" href="/download/aviyo-acars-setup.exe">Download for Windows</a></p>`
     : html`<p class="muted">Download not published yet.</p>`}
-<ol><li>Run <b>${VA_SLUG}-acars-setup.exe</b>. No admin rights needed. It adds ${VA_NAME} ACARS to your Start menu (and desktop, if you tick it).
+<ol><li>Run <b>aviyo-acars-setup.exe</b>. No admin rights needed. It adds ${VA_NAME} ACARS to your Start menu (and desktop, if you tick it).
 If Windows SmartScreen warns you, press <b>More info</b>, then <b>Run anyway</b>. The app keeps itself up to date: when a new version is out, it installs it the next time you open it (never mid-flight).</li>
 <li>Press <b>Log in</b> in the app, log in to the crew centre in your browser and type the code the app shows.</li>
 <li>Pick a booking, press Start, fly. After you park, press File PIREP.</li>

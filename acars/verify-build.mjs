@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { VA_NAME } from '../core/brand.js';
 
 const packageInfo = JSON.parse(readFileSync('package.json', 'utf8'));
-const setup = 'dist/vqfa-acars-setup.exe';
+const setup = 'dist/aviyo-acars-setup.exe';
 const versionFile = 'dist/version.txt';
 
 assert.ok(existsSync(setup), `Build did not create ${setup}`);

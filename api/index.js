@@ -24,5 +24,5 @@ export const BOTH = new Set([...Object.keys(publicApi), ...Object.keys(downloads
 
 // Answered without a pilot login. /api/bot/ and /api/release/ check their own keys; /api/acars/ needs the app's key.
 export const PUBLIC = ['/api/routes', '/api/airports', '/api/fleet', '/api/events', '/api/tours', '/api/live', '/api/acars-version',
-  '/download/vqfa-acars-setup.exe', '/download/vqfa-acars.zip',
+  '/download/aviyo-acars-setup.exe', '/download/aviyo-acars.zip',
   '/api/connect/start', '/api/connect/poll', '/api/passkey/login-options', '/api/passkey/login']; // login steps: these check the half-done login themselves

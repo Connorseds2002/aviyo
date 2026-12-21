@@ -61,9 +61,9 @@ For example, Aviyo:
    (Portainer's stack name, or `docker compose -p aviyo up -d`). With vQFA's stack name it would replace vQFA's containers.
 3. **Pictures** (optional) go in `web/assets/aviyo/` (the name in lower case, spaces as hyphens): `logo-tail.png` (256x256), `logo-wordmark.png` (530x79),
    `email-logo.png` (320x105), `og.png` (1200x630) and `icon.ico`. Without one, the name shows as text; vQFA's logo is never used.
-4. **The app.** Build it with `VA_NAME=Aviyo` and `AVIYO_URL` set to Aviyo's address (`cd acars && npm run build`), and put `vqfa-acars-setup.exe` and
+4. **The app.** Build it with `VA_NAME=Aviyo` and `AVIYO_URL` set to Aviyo's address (`cd acars && npm run build`), and put `aviyo-acars-setup.exe` and
    `version.txt` in its `ACARS_DIR`. It installs beside vQFA ACARS. To build on GitHub, use a separate repository with the Actions variables
-   `VA_NAME` and `AVIYO_URL`, and set `ACARS_GITHUB_REPO` to it. Without `AVIYO_URL` the build is only a test build and nothing is released.
+   `VA_NAME` and `AVIYO_URL`, and set `ACARS_GITHUB_REPO` to it. Without `AVIYO_URL` it is a test build, released as a pre-release that the site never offers to pilots.
 
 This copy's colours are Aviyo's logo blue, #0033bd (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`).
 
@@ -97,11 +97,11 @@ app's version check and the installer download. Backups and clean-ups run in the
 To update by hand: `docker compose pull && docker compose up -d`. To run your own build: `docker build -t ghcr.io/connorseds2002/aviyo:latest .` first.
 
 **Moving an existing SQLite site to MySQL (once).** A site that ran the earlier version keeps its data in `/data/vqfa.db` on the `vqfa-data` volume.
-After the new stack is up (`vqfa-acars-db` healthy, `vqfa-acars-web` running), copy it across with:
+After the new stack is up (`aviyo-acars-db` healthy, `aviyo-acars-web` running), copy it across with:
 ```
-docker exec -it vqfa-acars-web node scripts/migrate-sqlite.mjs /data/vqfa.db --replace
+docker exec -it aviyo-acars-web node scripts/migrate-sqlite.mjs /data/vqfa.db --replace
 ```
-In Portainer, run the same command from the `vqfa-acars-web` container's Console. It empties the MySQL database, copies every table, checks that the row counts match, and fails if they don't.
+In Portainer, run the same command from the `aviyo-acars-web` container's Console. It empties the MySQL database, copies every table, checks that the row counts match, and fails if they don't.
 Do it before anyone uses the new site: anything changed after the copy is not copied. Keep `vqfa.db` on the volume afterwards, and don't delete it until you've checked the site.
 
 - **Ready-made image.** [Docker image](.github/workflows/docker.yml) builds the image (for amd64 and arm64 servers) on every push to `main` and publishes it as
@@ -119,10 +119,10 @@ Do it before anyone uses the new site: anything changed after the copy is not co
 - **HTTPS.** The containers speak plain http. Put a reverse proxy in front (Caddy, nginx, Traefik, Cloudflare Tunnel) that adds
   `X-Forwarded-For` and `X-Forwarded-Proto`, with two addresses: BASE_URL → `web`, API_URL → `api`. The ports only listen on the
   server itself (`127.0.0.1:3000` and `127.0.0.1:3001`): point a proxy on the same server there, or a proxy running in Docker at
-  `vqfa-acars-web:3000` and `vqfa-acars-api:3000` once it joins the `vqfa-acars` network (Portainer → Containers → your proxy → Join network). Don't open them to the internet (`HOST_BIND=0.0.0.0`): anyone could then fake
+  `aviyo-acars-web:3000` and `aviyo-acars-api:3000` once it joins the `aviyo-acars` network (Portainer → Containers → your proxy → Join network). Don't open them to the internet (`HOST_BIND=0.0.0.0`): anyone could then fake
   `X-Forwarded-For` and get around the login limits (see the next section).
 - **The data.** The database lives in the `db` container's `vqfa-mysql` volume. `ACARS_DIR` and `BACKUP_DIR` point at `/data` on the `vqfa-data` volume, so the SQL backups and the installer survive updates. To copy the backups out:
-  `docker cp vqfa-acars-web:/data/backups ./backups`. Mounting a folder instead of the named volume? It must be writable by user 1000
+  `docker cp aviyo-acars-web:/data/backups ./backups`. Mounting a folder instead of the named volume? It must be writable by user 1000
   (`sudo chown -R 1000:1000 <folder>`).
 
 ## Hosting and automatic updates (Railway or Render)
@@ -180,7 +180,7 @@ full admins stand in for them.
 **Backups.** The server saves a SQL copy of the database every day into `BACKUP_DIR` (`backups/` by default, `/data/backups` in Docker; the last 14 are kept).
 Those copies sit on the same disk, so they protect against mistakes and corruption but not against losing the disk.
 Full admins can download a fresh copy from Admin → Overview → "Download a backup now". Do that regularly and keep the file somewhere else.
-To restore, run the `.sql` file against the database with the site stopped. It drops and recreates the tables. With Docker: `docker cp vqfa-acars-web:/data/backups/<file>.sql .`, then `docker exec -i vqfa-acars-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" vqfa' < <file>.sql`.
+To restore, run the `.sql` file against the database with the site stopped. It drops and recreates the tables. With Docker: `docker cp aviyo-acars-web:/data/backups/<file>.sql .`, then `docker exec -i aviyo-acars-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" vqfa' < <file>.sql`.
 Backups hold no logins, so after a restore everyone logs in again and pilots generate a new API key on their dashboard (only a hash of each key is stored, so it is shown once, when made).
 
 **When something breaks.** Pilots and staff never see technical errors. They see "Something went wrong (error code 7F3A2C)"
@@ -251,7 +251,7 @@ If filing fails, the flight is kept so the pilot can retry. An in-progress fligh
 ```
 cd acars
 npm test           # flight logic tests (app/FlightTest.cs)
-npm run build      # -> acars/dist/vqfa-acars-setup.exe (Windows only), using AVIYO_URL from ../.env; runs the tests first
+npm run build      # -> acars/dist/aviyo-acars-setup.exe (Windows only), using AVIYO_URL from ../.env; runs the tests first
 ```
 
 It's one Windows program, `vQFA ACARS.exe`: a WebView2 window ([app/Program.cs](acars/app/Program.cs)) showing the screen
@@ -264,8 +264,8 @@ nothing beyond Node (to run `build.mjs`) and Windows: it downloads the C# compil
 (kept in `acars/dist/`) and builds for the .NET Framework 4.8 that comes with Windows 10/11. Windows 10/11 also include the
 WebView2 runtime; on a PC without it, the app offers to install it (Microsoft's installer, signature checked).
 
-The website's ACARS page serves the installer `acars/dist/vqfa-acars-setup.exe` (about 2 MB, made with Inno Setup from [acars/installer.iss](acars/installer.iss)) once it is built. Pilots run it: no admin rights, Start menu shortcut, uninstall from Windows Apps.
-**Releasing an update:** raise `version` in `acars/package.json`, build, and put both `vqfa-acars-setup.exe` and `version.txt` in `acars/dist/` on the server.
+The website's ACARS page serves the installer `acars/dist/aviyo-acars-setup.exe` (about 2 MB, made with Inno Setup from [acars/installer.iss](acars/installer.iss)) once it is built. Pilots run it: no admin rights, Start menu shortcut, uninstall from Windows Apps.
+**Releasing an update:** raise `version` in `acars/package.json`, build, and put both `aviyo-acars-setup.exe` and `version.txt` in `acars/dist/` on the server.
 Apps older than `version.txt` show "Version X is out" when they open. Upload the installer first: the notice follows `version.txt`.
 
 **Discord.** Each successful build posts the version and its changes to the staff channel (repository secret `DISCORD_STAFF_WEBHOOK`).

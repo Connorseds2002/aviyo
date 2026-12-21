@@ -1,7 +1,7 @@
 # The Crew Centre with Docker: the website and the API as two containers from the image GitHub publishes
 # (.github/workflows/docker.yml), sharing one MySQL database (the db container):
-#   vqfa-acars-web  the website (BASE_URL), on HOST_PORT (3000)    vqfa-acars-api  the API (API_URL), on API_HOST_PORT (3001)
-#   vqfa-acars-db   MySQL 8.4, reachable only from the two containers above (no internet, no tunnel)
+#   aviyo-acars-web  the website (BASE_URL), on HOST_PORT (3000)    aviyo-acars-api  the API (API_URL), on API_HOST_PORT (3001)
+#   aviyo-acars-db   MySQL 8.4, reachable only from the two containers above (no internet, no tunnel)
 # Settings come from the environment, so no .env file is needed:
 #  - Portainer: Stacks → Add stack → Repository (Compose path docker-compose.yml, the default). Add the settings under the stack's
 #    "Environment variables" (see .env.example for what each one does). DB_PASSWORD and DB_ROOT_PASSWORD are required.
@@ -9,8 +9,8 @@
 #    Auto update: turn on the stack's webhook with "Re-pull image" and save its URL on GitHub as the Actions secret PORTAINER_WEBHOOK_URL.
 #  - On a server without Portainer: put a filled-in .env next to this file (Compose reads it for the ${...} below), then
 #    docker compose up -d. To run your own build instead: docker build -t ghcr.io/connorseds2002/aviyo:latest . first.
-# Point your reverse proxy's or tunnel's two addresses at them: crew.vqfa.co.uk → http://vqfa-acars-web:3000 and
-# api.vqfa.co.uk → http://vqfa-acars-api:3000 from a container on the vqfa-acars network (see the end of this file), or
+# Point your reverse proxy's or tunnel's two addresses at them: crew.vqfa.co.uk → http://aviyo-acars-web:3000 and
+# api.vqfa.co.uk → http://aviyo-acars-api:3000 from a container on the aviyo-acars network (see the end of this file), or
 # 127.0.0.1:3000 and 127.0.0.1:3001 from a proxy installed on the server itself.
 # Moving an old SQLite site across? README.md, "Moving an existing SQLite site to MySQL".
 
@@ -83,7 +83,7 @@ services:
 
   web:
     image: ghcr.io/connorseds2002/aviyo:latest
-    container_name: ${STACK_NAME:-aviyo}-acars-web # fixed names, so a tunnel or proxy on the vqfa-acars network finds them after every update
+    container_name: ${STACK_NAME:-aviyo}-acars-web # fixed names, so a tunnel or proxy on the aviyo-acars network finds them after every update
     restart: unless-stopped
     depends_on:
       db:
@@ -120,7 +120,7 @@ services:
       - vqfa-data:/data
 
 # A fixed network name. A tunnel or proxy in its own container joins it once (Portainer → Containers → cloudflared → Join network
-# → vqfa-acars) and reaches http://vqfa-acars-web:3000 and http://vqfa-acars-api:3000; updates recreate these two, not it.
+# → aviyo-acars) and reaches http://aviyo-acars-web:3000 and http://aviyo-acars-api:3000; updates recreate these two, not it.
 # The database has its own network with no internet access, so only the website and API containers can reach it.
 networks:
   default:

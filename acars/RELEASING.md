@@ -27,9 +27,9 @@ The next build is signed, and `npm run verify` fails if a signature is missing. 
 
 ## What the workflow produces
 
-After a successful push build, download the `vqfa-acars` artifact from the workflow run. It contains:
+After a successful push build, download the `aviyo-acars` artifact from the workflow run. It contains:
 
-- `vqfa-acars-setup.exe`: the Windows installer (the app and its required runtime DLLs).
+- `aviyo-acars-setup.exe`: the Windows installer (the app and its required runtime DLLs).
 - `version.txt`: the version from `acars/package.json`.
 
 The workflow runs `npm run verify` before uploading. This checks that the installer is a Windows program of a sensible size, that `version.txt` matches the package version, and that the executable and required runtime files are present.
@@ -57,7 +57,7 @@ To release, bump `version` in `acars/package.json` and push to `main`. The workf
 
 ### By hand
 
-1. Upload `vqfa-acars-setup.exe` to the server's `acars/dist/` directory (or `ACARS_DIR`).
+1. Upload `aviyo-acars-setup.exe` to the server's `acars/dist/` directory (or `ACARS_DIR`).
 2. Upload `version.txt` only after the installer is in place. Uploading it first would make apps download the old installer as the new version; they'd install it, still be behind, and stop auto-updating after two tries.
 
 ### After releasing

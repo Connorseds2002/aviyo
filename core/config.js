@@ -36,8 +36,8 @@ export const ACARS_MIN_VERSION = /^\d{1,5}(\.\d{1,5}){0,3}[A-Za-z]?$/.test(env.A
 if (env.ACARS_MIN_VERSION && !ACARS_MIN_VERSION) console.warn('ACARS_MIN_VERSION is not a version number like 1.1.0, so every app version is allowed.');
 // The installer pilots download, with version.txt beside it: acars/dist (where `npm run build` in acars/ puts it), or ACARS_DIR,
 // e.g. a folder on the host's persistent volume so a release uploaded by the GitHub build (ACARS_RELEASE_KEY) survives a redeploy.
-export const ACARS_SETUP = env.ACARS_DIR ? pathToFileURL(join(resolve(env.ACARS_DIR), 'vqfa-acars-setup.exe'))
-  : new URL('../acars/dist/vqfa-acars-setup.exe', import.meta.url);
+export const ACARS_SETUP = env.ACARS_DIR ? pathToFileURL(join(resolve(env.ACARS_DIR), 'aviyo-acars-setup.exe'))
+  : new URL('../acars/dist/aviyo-acars-setup.exe', import.meta.url);
 
 // Shared secret the GitHub "ACARS build" workflow uses to publish a new app version here (POST /api/release/acars).
 // Unset = that endpoint is off (404). Short keys are refused: whoever has it chooses the program every pilot installs.

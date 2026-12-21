@@ -1,4 +1,4 @@
-// Builds dist/vqfa-acars-setup.exe, the Windows installer pilots download. Windows only. It installs (installer.iss):
+// Builds dist/aviyo-acars-setup.exe, the Windows installer pilots download. Windows only. It installs (installer.iss):
 //   vQFA ACARS.exe          the whole app (app/*.cs, C#): the window, the simulator connection and the crew centre calls
 //   Microsoft.Web.WebView2.*.dll, WebView2Loader.dll   Microsoft's WebView2 files the window needs
 //   fsuipcClient.dll        FSUIPC Client DLL for .NET by Paul Henty (free to redistribute; the app must credit it: see ui.html)
@@ -26,7 +26,7 @@ import { ART, IS_VQFA, VA_NAME } from '../core/brand.js';
 const TAR = join(process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe'); // Windows' own tar reads and writes zip files
 const APP = 'dist/app';
 // The crew centre's address is optional. Without it this is a test build that only talks to a crew centre on this computer:
-// it runs, but pilots can't log in with it, so the GitHub workflow never releases one.
+// it runs, but pilots can't log in with it, so GitHub only releases it as a pre-release.
 const SITE = process.env.AVIYO_URL || 'http://localhost:3000';
 if (process.argv[2] !== 'test' && !process.env.AVIYO_URL) console.warn('AVIYO_URL is not set: test build, for a crew centre on this computer only.');
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
@@ -111,16 +111,16 @@ csc(['-target:winexe', `-out:${APP}/${VA_NAME} ACARS.exe`, ...(ICON ? [`-win32ic
   'dist\\AppInfo.cs', 'dist\\Brand.cs', ...readdirSync('app').filter((f) => f.endsWith('.cs') && f !== 'FlightTest.cs').map((f) => `app\\${f}`)]);
 if (SIGN) execFileSync(SIGN[0], [...SIGN.slice(1), `${APP}/${VA_NAME} ACARS.exe`], { stdio: 'inherit' }); // before Inno packs it
 
-// 4. One installer to download: Inno Setup packs dist/app into dist/vqfa-acars-setup.exe (see installer.iss).
+// 4. One installer to download: Inno Setup packs dist/app into dist/aviyo-acars-setup.exe (see installer.iss).
 // How Windows knows a new setup is an update of the installed app: never change vQFA's. Every other airline gets its own, always the
 // same for its name, so its app installs beside vQFA's instead of replacing it.
 const hash = createHash('sha256').update(VA_NAME.toLowerCase()).digest('hex').toUpperCase();
 const APP_GUID = IS_VQFA ? 'ED7D07C4-7C62-4E2E-8B32-AD8F18B6BCF9' : hash.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/, '$1-$2-$3-$4-$5');
 const ISCC = `${await nuget('tools.innosetup', '6.4.3')}/tools/ISCC.exe`;
-rmSync('dist/vqfa-acars-setup.exe', { force: true });
+rmSync('dist/aviyo-acars-setup.exe', { force: true });
 // Signed: Inno runs the sign command ($f = the file, $q = a quote) on the setup and on the uninstaller it puts in the app folder.
 const innoSign = SIGN && ['/DSign', `/Ssigntool=$q${SIGN[0]}$q ${SIGN.slice(1).map((a) => (a.includes(' ') ? `$q${a}$q` : a)).join(' ')} $f`];
 execFileSync(ISCC, ['/Q', `/DVersion=${version}`, `/DNumericVersion=${version.replace(/[A-Za-z]$/, '')}`, `/DName=${VA_NAME}`, `/DAppGuid=${APP_GUID}`, ...(ICON ? [`/DIcon=${ICON}`] : []), ...(innoSign || []), 'installer.iss'], { stdio: 'inherit' });
 // The crew centre reads this to tell older apps an update is out. Upload it together with the installer.
 writeFileSync('dist/version.txt', version);
-console.log('Built dist/vqfa-acars-setup.exe and dist/version.txt (upload both to the server): pilots run the setup to install or update' + (SIGN ? ' (signed)' : ' (unsigned: Windows SmartScreen warns until you set up code signing, see the top of build.mjs)'));
+console.log('Built dist/aviyo-acars-setup.exe and dist/version.txt (upload both to the server): pilots run the setup to install or update' + (SIGN ? ' (signed)' : ' (unsigned: Windows SmartScreen warns until you set up code signing, see the top of build.mjs)'));

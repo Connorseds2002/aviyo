@@ -18,7 +18,7 @@ const changes = execFileSync('git', ['log', '--no-merges', '--format=• %s (%an
 
 const description = [
   `**Changes**\n${changes || 'No app changes in this push (rebuilt by hand, or only the build settings changed).'}`.slice(0, 3500),
-  `**Release it:** download the artifact from the build, put \`vqfa-acars-setup.exe\` and then \`version.txt\` in \`acars/dist/\` on the server,`
+  `**Release it:** download the artifact from the build, put \`aviyo-acars-setup.exe\` and then \`version.txt\` in \`acars/dist/\` on the server,`
     + ' then press **Announce to members** in the crew centre at Admin › Overview.',
 ].join('\n\n');
 

@@ -13,7 +13,7 @@ test('api address: the API answers there, and still on the site address for olde
   assert.equal(j.discordAppId, '123456789012345678', 'the app learns which Discord application to show');
   assert.equal((await viaApi('/api/acars/bookings')).status, 401, 'pilot API reached, asks for the key');
   assert.equal((await get('/api/acars/bookings')).status, 401, 'the site address keeps the API too');
-  assert.equal((await viaApi('/download/vqfa-acars-setup.exe')).status !== 308, true, 'the installer download is not redirected');
+  assert.equal((await viaApi('/download/aviyo-acars-setup.exe')).status !== 308, true, 'the installer download is not redirected');
 });
 
 test('api address: website pages go to the site address', async () => {

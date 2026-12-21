@@ -367,11 +367,11 @@ class Engine
     async Task<string> DownloadSetup(string version, string sha256, long size)
     {
         Directory.CreateDirectory(UpdateDir);
-        var file = Path.Combine(UpdateDir, "vqfa-acars-setup-" + version + ".exe");
+        var file = Path.Combine(UpdateDir, "aviyo-acars-setup-" + version + ".exe");
         if (File.Exists(file) && Checks.HashMatches(file, sha256)) return file; // downloaded at a start mid-flight
         ForgetDownloads();
         var part = file + ".part";
-        using (var res = await Download.GetAsync(AppInfo.ApiServer + "/download/vqfa-acars-setup.exe", HttpCompletionOption.ResponseHeadersRead))
+        using (var res = await Download.GetAsync(AppInfo.ApiServer + "/download/aviyo-acars-setup.exe", HttpCompletionOption.ResponseHeadersRead))
         {
             res.EnsureSuccessStatusCode();
             long total = res.Content.Headers.ContentLength ?? size, done = 0; // size: from the version check

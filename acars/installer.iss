@@ -1,4 +1,4 @@
-; The vQFA ACARS installer, dist/vqfa-acars-setup.exe. build.mjs compiles it with Inno Setup (free, from nuget.org)
+; The vQFA ACARS installer, dist/aviyo-acars-setup.exe. build.mjs compiles it with Inno Setup (free, from nuget.org)
 ; after building dist/app. Installs for the current Windows user only, so there's no admin prompt:
 ; %LOCALAPPDATA%\Programs\vQFA ACARS, a Start menu shortcut, an optional desktop one, and an entry in Apps to uninstall it.
 ; Running a newer setup updates the app in place. Settings and a flight in progress (%APPDATA%\vQFA-ACARS) are kept.
@@ -28,7 +28,7 @@ AppMutex={#Name}-ACARS
 ; The [Run] entries reopen the app; Windows' restart manager mustn't open a second copy.
 RestartApplications=no
 OutputDir=dist
-OutputBaseFilename=vqfa-acars-setup
+OutputBaseFilename=aviyo-acars-setup
 #ifdef Icon
 SetupIconFile={#Icon}
 #endif

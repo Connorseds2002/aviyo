@@ -11,7 +11,7 @@ if (!AVIYO_URL) throw new Error('Set AVIYO_URL to the crew centre address.');
 const base = (AVIYO_API_URL || AVIYO_URL).replace(/\/$/, '');
 
 const version = readFileSync('dist/version.txt', 'utf8').trim();
-const setup = readFileSync('dist/vqfa-acars-setup.exe');
+const setup = readFileSync('dist/aviyo-acars-setup.exe');
 const sha256 = createHash('sha256').update(setup).digest('hex');
 
 const live = await (await fetch(`${base}/api/acars-version`)).json();

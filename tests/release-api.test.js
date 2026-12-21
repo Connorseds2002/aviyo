@@ -37,8 +37,8 @@ test('release: publishes installer then version, then the app sees it; never goe
   const first = installer(1);
   assert.equal((await publish('1.2.0', first)).status, 200);
   assert.deepEqual(await (await get('/api/acars-version')).json(), { version: '1.2.0', sha256: sha(first), size: first.length, discordAppId: null });
-  assert.ok(readFileSync(join(DIR, 'vqfa-acars-setup.exe')).equals(first));
-  assert.ok(Buffer.from(await (await get('/download/vqfa-acars-setup.exe')).arrayBuffer()).equals(first), 'pilots download it');
+  assert.ok(readFileSync(join(DIR, 'aviyo-acars-setup.exe')).equals(first));
+  assert.ok(Buffer.from(await (await get('/download/aviyo-acars-setup.exe')).arrayBuffer()).equals(first), 'pilots download it');
 
   assert.equal((await publish('1.1.9', installer(3))).status, 409, 'older version refused');
   const fixed = installer(4);

@@ -31,7 +31,7 @@ before(async () => {
 
 // The app downloads the installer by itself and runs it only if its SHA-256 matches. Only with no real build in acars/dist.
 test('ACARS version check gives the installer hash and size, and a new installer gets a new hash', async (t) => {
-  const dist = new URL('../acars/dist/', import.meta.url), exe = new URL('vqfa-acars-setup.exe', dist), txt = new URL('version.txt', dist);
+  const dist = new URL('../acars/dist/', import.meta.url), exe = new URL('aviyo-acars-setup.exe', dist), txt = new URL('version.txt', dist);
   if (existsSync(exe) || existsSync(txt)) return t.skip('a real build is in acars/dist');
   mkdirSync(dist, { recursive: true });
   try {
@@ -40,7 +40,7 @@ test('ACARS version check gives the installer hash and size, and a new installer
     assert.deepEqual(await (await get('/api/acars-version')).json(), { version: '9.9.9', sha256: sha('MZ first'), size: 8, discordAppId: null });
     writeFileSync(exe, 'MZ second build');
     assert.equal((await (await get('/api/acars-version')).json()).sha256, sha('MZ second build'), 'not a stale cached hash');
-    assert.equal(await (await get('/download/vqfa-acars-setup.exe')).text(), 'MZ second build', 'the download is the hashed file');
+    assert.equal(await (await get('/download/aviyo-acars-setup.exe')).text(), 'MZ second build', 'the download is the hashed file');
   } finally { rmSync(exe, { force: true }); rmSync(txt, { force: true }); }
 });
 
@@ -56,9 +56,9 @@ test('public API: no login, only active rows, no pilot data', async () => {
   assert.ok('version' in await (await get('/api/acars-version')).json(), 'the ACARS app can check for updates without logging in');
   const none = await (await get('/api/acars-version')).json();
   if (none.version === null) assert.equal(none.sha256, null, 'no installer published: nothing to download');
-  const oldLink = await get('/download/vqfa-acars.zip'); // the update banner in apps before 1.1.0
-  assert.equal(oldLink.headers.get('location'), '/download/vqfa-acars-setup.exe', 'old zip link goes to the installer, no login');
-  assert.notEqual((await get('/download/vqfa-acars-setup.exe')).headers.get('location'), '/login', 'the installer downloads without logging in');
+  const oldLink = await get('/download/aviyo-acars.zip'); // the update banner in apps before 1.1.0
+  assert.equal(oldLink.headers.get('location'), '/download/aviyo-acars-setup.exe', 'old zip link goes to the installer, no login');
+  assert.notEqual((await get('/download/aviyo-acars-setup.exe')).headers.get('location'), '/login', 'the installer downloads without logging in');
   const missing = await get('/api/nope');
   assert.equal(missing.status, 404);
   assert.ok((await missing.json()).error, 'API errors are JSON, not a web page');

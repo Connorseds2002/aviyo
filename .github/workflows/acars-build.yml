@@ -1,10 +1,10 @@
 name: ACARS build
 
-# Tests and builds the Windows app installer (vqfa-acars-setup.exe: the C# program and Microsoft's WebView2 files). Windows runners cost 2x GitHub
+# Tests and builds the Windows app installer (aviyo-acars-setup.exe: the C# program and Microsoft's WebView2 files). Windows runners cost 2x GitHub
 # minutes, so this runs only when the app changes. Pull requests and other branches get the same tests, build and checks as main, so a
 # broken installer is caught before it merges; only main publishes it (crew centre, GitHub Release, staff message). By hand: Actions > ACARS build > Run workflow.
 on:
-  # Started by hand only. Without the Actions variable AVIYO_URL it makes a test build and releases nothing.
+  # Started by hand only. Without the Actions variable AVIYO_URL it makes a test build, released as a pre-release only.
   pull_request:
     paths: ['acars/**', 'core/brand.js', '.github/workflows/acars-build.yml']
   workflow_dispatch:
@@ -65,9 +65,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
         with:
-          name: vqfa-acars
+          name: aviyo-acars
           path: |
-            acars/dist/vqfa-acars-setup.exe
+            acars/dist/aviyo-acars-setup.exe
             acars/dist/version.txt
           if-no-files-found: error
           retention-days: 30 # older builds are deleted, so they don't use up your artifact storage
@@ -86,7 +86,7 @@ jobs:
   release:
     needs: build
     # main only: a build started from another branch must never become the release that admins pull as production
-    if: vars.AVIYO_URL && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -94,19 +94,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: vqfa-acars
+          name: aviyo-acars
       - name: Publish to GitHub Releases
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          AVIYO_URL: ${{ vars.AVIYO_URL }}
         run: |
           v=$(cat version.txt)
           tag="acars-v$v"
           if gh release view "$tag" >/dev/null 2>&1; then
             # A run that failed part-way leaves a draft: finish it (its files, then publish). A published release is left alone.
             if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
-              gh release upload "$tag" vqfa-acars-setup.exe version.txt --clobber
+              gh release upload "$tag" aviyo-acars-setup.exe version.txt --clobber
               gh release edit "$tag" --draft=false
               echo "finished the draft $tag"
             else
@@ -114,4 +115,9 @@ jobs:
             fi
             exit 0
           fi
-          gh release create "acars-v$v" vqfa-acars-setup.exe version.txt --title "${VA_NAME:-vQFA} ACARS $v" --notes "${VA_NAME:-vQFA} ACARS $v. Pilots get it from the crew centre automatically; an admin can pull it with Update from GitHub."
+          # Without an address the app can't reach a crew centre: a pre-release, which "Update from GitHub" never picks up.
+          if [ -z "$AVIYO_URL" ]; then
+            gh release create "$tag" aviyo-acars-setup.exe version.txt --prerelease --title "${VA_NAME:-vQFA} ACARS $v (test build)" --notes "Test build of ${VA_NAME:-vQFA} ACARS $v, to see how the app looks. It isn't connected to a crew centre yet, so logging in and booking don't work."
+            exit 0
+          fi
+          gh release create "acars-v$v" aviyo-acars-setup.exe version.txt --title "${VA_NAME:-vQFA} ACARS $v" --notes "${VA_NAME:-vQFA} ACARS $v. Pilots get it from the crew centre automatically; an admin can pull it with Update from GitHub."

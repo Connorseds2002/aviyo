@@ -11,7 +11,7 @@ import { ACARS_GITHUB_REPO, ACARS_GITHUB_TOKEN, ACARS_SETUP } from './config.js'
 import { bad, compareVersions, HttpError } from './lib.js';
 
 const MAX_BYTES = 200e6; // today's installer is a few MB
-const INSTALLER = 'vqfa-acars-setup.exe';
+const INSTALLER = 'aviyo-acars-setup.exe';
 
 // Reads a download, stopping as soon as it passes max bytes, so an oversized asset never fills memory.
 async function readCapped(res, max) {

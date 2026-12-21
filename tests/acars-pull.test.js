@@ -9,10 +9,10 @@ import { pullFromGitHub } from '../core/acars-pull.js';
 
 const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(600_000, 1)]);
 // A fake GitHub: the newest release, its assets, and their downloads.
-function github({ version = '1.2.0', body = exe, names = ['vqfa-acars-setup.exe', 'version.txt'] } = {}) {
+function github({ version = '1.2.0', body = exe, names = ['aviyo-acars-setup.exe', 'version.txt'] } = {}) {
   const base = 'https://github.example/assets';
   const release = { tag_name: `acars-v${version}`, assets: names.map((name) => ({ name, url: `${base}/${name}`, browser_download_url: `${base}/${name}` })) };
-  const files = { 'vqfa-acars-setup.exe': body, 'version.txt': Buffer.from(version) };
+  const files = { 'aviyo-acars-setup.exe': body, 'version.txt': Buffer.from(version) };
   return async (url) => {
     const respond = (payload) => ({ ok: true, status: 200, json: async () => payload, text: async () => payload.toString(), body: new Blob([payload]).stream() });
     if (url.endsWith('/releases/latest')) return { ok: true, status: 200, json: async () => release };
@@ -21,21 +21,21 @@ function github({ version = '1.2.0', body = exe, names = ['vqfa-acars-setup.exe'
     return respond(files[name]);
   };
 }
-const folder = () => join(mkdtempSync(join(tmpdir(), 'acars-pull-')), 'vqfa-acars-setup.exe');
+const folder = () => join(mkdtempSync(join(tmpdir(), 'acars-pull-')), 'aviyo-acars-setup.exe');
 
 test('update from GitHub: installs the newest release, installer first, version.txt last', async () => {
   const setup = folder();
   const got = await pullFromGitHub(github({ version: '1.2.0' }), setup);
   assert.equal(got.version, '1.2.0');
   assert.equal(readFileSync(setup).length, exe.length);
-  assert.equal(readFileSync(setup.replace('vqfa-acars-setup.exe', 'version.txt'), 'utf8'), '1.2.0');
+  assert.equal(readFileSync(setup.replace('aviyo-acars-setup.exe', 'version.txt'), 'utf8'), '1.2.0');
 });
 
 test('update from GitHub: an older release is refused and nothing changes', async () => {
   const setup = folder();
   await pullFromGitHub(github({ version: '1.2.0' }), setup);
   await assert.rejects(pullFromGitHub(github({ version: '1.1.0' }), setup), /already published/);
-  assert.equal(readFileSync(setup.replace('vqfa-acars-setup.exe', 'version.txt'), 'utf8'), '1.2.0');
+  assert.equal(readFileSync(setup.replace('aviyo-acars-setup.exe', 'version.txt'), 'utf8'), '1.2.0');
 });
 
 test('update from GitHub: the same version is already live, so nothing is downloaded again', async () => {
