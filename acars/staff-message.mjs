@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { VA_NAME } from '../core/brand.js';
 
-const { DISCORD_STAFF_WEBHOOK: hook, BEFORE, GITHUB_SHA: sha, RUN_URL, VQFA_URL } = process.env;
+const { DISCORD_STAFF_WEBHOOK: hook, BEFORE, GITHUB_SHA: sha, RUN_URL, AVIYO_URL } = process.env;
 if (!hook) {
   console.log('DISCORD_STAFF_WEBHOOK is not set: no staff message.');
   process.exit(0);
@@ -33,7 +33,7 @@ const res = await fetch(hook, {
       fields: [
         { name: 'Version', value: version, inline: true },
         { name: 'Commit', value: sha.slice(0, 7), inline: true },
-        { name: 'Crew centre', value: VQFA_URL || 'not set (VQFA_URL)', inline: true },
+        { name: 'Crew centre', value: AVIYO_URL || 'not set (AVIYO_URL)', inline: true },
       ],
       footer: { text: 'Build artifacts are kept for 30 days' }, timestamp: new Date().toISOString(),
     }],

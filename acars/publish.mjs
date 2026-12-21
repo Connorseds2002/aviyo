@@ -1,14 +1,14 @@
 // Publish the build to the live crew centre, so pilots' apps update themselves (Engine.cs CheckForUpdate). Run by the
-// "ACARS build" workflow after `npm run verify`. Needs VQFA_URL and ACARS_RELEASE_KEY (the same value as on the server).
-// Sent to VQFA_API_URL when set: the API's own address, which is the only one that takes uploads when the API runs apart.
+// "ACARS build" workflow after `npm run verify`. Needs AVIYO_URL and ACARS_RELEASE_KEY (the same value as on the server).
+// Sent to AVIYO_API_URL when set: the API's own address, which is the only one that takes uploads when the API runs apart.
 // Publishes only when acars/package.json has a version the server doesn't have yet: to release, bump that version.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-const { VQFA_URL, VQFA_API_URL, ACARS_RELEASE_KEY } = process.env;
+const { AVIYO_URL, AVIYO_API_URL, ACARS_RELEASE_KEY } = process.env;
 if (!ACARS_RELEASE_KEY) { console.log('ACARS_RELEASE_KEY is not set: not publishing (download the artifact and upload it by hand).'); process.exit(0); }
-if (!VQFA_URL) throw new Error('Set VQFA_URL to the crew centre address.');
-const base = (VQFA_API_URL || VQFA_URL).replace(/\/$/, '');
+if (!AVIYO_URL) throw new Error('Set AVIYO_URL to the crew centre address.');
+const base = (AVIYO_API_URL || AVIYO_URL).replace(/\/$/, '');
 
 const version = readFileSync('dist/version.txt', 'utf8').trim();
 const setup = readFileSync('dist/vqfa-acars-setup.exe');

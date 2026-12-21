@@ -61,9 +61,9 @@ For example, Aviyo:
    (Portainer's stack name, or `docker compose -p aviyo up -d`). With vQFA's stack name it would replace vQFA's containers.
 3. **Pictures** (optional) go in `web/assets/aviyo/` (the name in lower case, spaces as hyphens): `logo-tail.png` (256x256), `logo-wordmark.png` (530x79),
    `email-logo.png` (320x105), `og.png` (1200x630) and `icon.ico`. Without one, the name shows as text; vQFA's logo is never used.
-4. **The app.** Build it with `VA_NAME=Aviyo` and `VQFA_URL` set to Aviyo's address (`cd acars && npm run build`), and put `vqfa-acars-setup.exe` and
+4. **The app.** Build it with `VA_NAME=Aviyo` and `AVIYO_URL` set to Aviyo's address (`cd acars && npm run build`), and put `vqfa-acars-setup.exe` and
    `version.txt` in its `ACARS_DIR`. It installs beside vQFA ACARS. To build on GitHub, use a separate repository with the Actions variables
-   `VA_NAME` and `VQFA_URL`, and set `ACARS_GITHUB_REPO` to it: this repository's releases are vQFA's app.
+   `VA_NAME` and `AVIYO_URL`, and set `ACARS_GITHUB_REPO` to it. Without `AVIYO_URL` the build is only a test build and nothing is released.
 
 This copy's colours are Aviyo's logo blue, #0033bd (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`).
 
@@ -88,7 +88,7 @@ app's version check and the installer download. Backups and clean-ups run in the
 
 **Switching an existing site to a separate API address.** Apps only learn the API's address when they are built:
 1. Set up the API address (DNS and your reverse proxy → the `api` container) and set `API_URL`. Check that `<API_URL>/api/acars-version` shows JSON.
-2. On GitHub, set the Actions variable `VQFA_API_URL` to the same address, bump the version in `acars/package.json` and let the
+2. On GitHub, set the Actions variable `AVIYO_API_URL` to the same address, bump the version in `acars/package.json` and let the
    ACARS build publish it. Apps from 1.1.0 find the new version through the website address and install it themselves.
 3. Set `ACARS_MIN_VERSION` to that version. Until then, an older app still talking to the website address is told
    "The vQFA API has moved... Update vQFA ACARS" (only the version check and the download still answer there).
@@ -251,7 +251,7 @@ If filing fails, the flight is kept so the pilot can retry. An in-progress fligh
 ```
 cd acars
 npm test           # flight logic tests (app/FlightTest.cs)
-npm run build      # -> acars/dist/vqfa-acars-setup.exe (Windows only), using VQFA_URL from ../.env; runs the tests first
+npm run build      # -> acars/dist/vqfa-acars-setup.exe (Windows only), using AVIYO_URL from ../.env; runs the tests first
 ```
 
 It's one Windows program, `vQFA ACARS.exe`: a WebView2 window ([app/Program.cs](acars/app/Program.cs)) showing the screen
@@ -273,7 +273,7 @@ Once the new version is live on the server, a full admin presses **Announce to m
 "vQFA ACARS X is out, see the website" post in the members channel (`DISCORD_MEMBERS_WEBHOOK`), once per version.
 Unless the Azure Artifact Signing variables are set, the app is unsigned and Windows SmartScreen warns pilots. See [acars/RELEASING.md](acars/RELEASING.md) for signing.
 
-**API address:** build with `VQFA_API_URL` (e.g. `https://api.vqfa.co.uk`) and the app sends every API call there, while pages it opens in the browser (logging in, the installer link) stay on `VQFA_URL`. Point that hostname at this same server and set `API_URL` to it: there only `/api/...` and `/download/...` answer, and anything else redirects to `BASE_URL`.
+**API address:** build with `AVIYO_API_URL` (e.g. `https://api.vqfa.co.uk`) and the app sends every API call there, while pages it opens in the browser (logging in, the installer link) stay on `AVIYO_URL`. Point that hostname at this same server and set `API_URL` to it: there only `/api/...` and `/download/...` answer, and anything else redirects to `BASE_URL`.
 
 **Discord status:** while the app is open, the pilot's Discord shows they're using vQFA ACARS and, during a flight, its number, route, aircraft and phase ([app/Presence.cs](acars/app/Presence.cs), sent to the Discord app on the same PC through its local pipe by [app/DiscordIpc.cs](acars/app/DiscordIpc.cs)). It uses the Discord application `DISCORD_CLIENT_ID`, which the app reads from `/api/acars-version`, and the picture `/acars-logo.png`. If Discord isn't running, the app looks again every 2 minutes in the background without telling the pilot. Pilots turn it off in the app's Settings.
 

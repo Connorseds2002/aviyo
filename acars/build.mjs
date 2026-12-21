@@ -3,10 +3,10 @@
 //   Microsoft.Web.WebView2.*.dll, WebView2Loader.dll   Microsoft's WebView2 files the window needs
 //   fsuipcClient.dll        FSUIPC Client DLL for .NET by Paul Henty (free to redistribute; the app must credit it: see ui.html)
 // Needs nothing beyond Node (to run this script) and Windows: the C# compiler, the DLLs and Inno Setup come from nuget.org, kept in dist/.
-// Usage: set VQFA_URL to your crew centre address first, e.g.  $env:VQFA_URL='https://crew.vqfa.example'; npm run build
-//        Optional: VQFA_API_URL, the address the app sends its API calls to (login, bookings, PIREPs, updates), e.g.
-//        https://api.vqfa.co.uk. It must reach the same crew centre server (its API_URL setting). Unset = VQFA_URL.
-//        Website pages the app opens in the browser (logging in, the installer link) always use VQFA_URL.
+// Usage: npm run build. For an app pilots can use, set AVIYO_URL to the crew centre's address first, e.g.  $env:AVIYO_URL='https://crew.vqfa.example'; npm run build
+//        Optional: AVIYO_API_URL, the address the app sends its API calls to (login, bookings, PIREPs, updates), e.g.
+//        https://api.vqfa.co.uk. It must reach the same crew centre server (its API_URL setting). Unset = AVIYO_URL.
+//        Website pages the app opens in the browser (logging in, the installer link) always use AVIYO_URL.
 //        npm test   compiles and runs only the flight tests (app/FlightTest.cs)
 //        Optional: VA_NAME, the airline the app is for (unset = vQFA). Its pictures: web/assets/<name>/ (see core/brand.js).
 // Code signing (optional, so Windows SmartScreen doesn't warn pilots): with Azure Artifact Signing set up, set
@@ -25,9 +25,10 @@ import { ART, IS_VQFA, VA_NAME } from '../core/brand.js';
 
 const TAR = join(process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe'); // Windows' own tar reads and writes zip files
 const APP = 'dist/app';
-// Fail before downloading anything: a missing address would ship an app that points every pilot at localhost.
-// Local testing: set VQFA_URL=http://localhost:3000. `npm test` (argument "test") does not need it.
-if (process.argv[2] !== 'test' && !process.env.VQFA_URL) throw new Error('Set VQFA_URL to the crew centre address (on GitHub: Settings > Secrets and variables > Actions > Variables).');
+// The crew centre's address is optional. Without it this is a test build that only talks to a crew centre on this computer:
+// it runs, but pilots can't log in with it, so the GitHub workflow never releases one.
+const SITE = process.env.AVIYO_URL || 'http://localhost:3000';
+if (process.argv[2] !== 'test' && !process.env.AVIYO_URL) console.warn('AVIYO_URL is not set: test build, for a crew centre on this computer only.');
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 mkdirSync('dist', { recursive: true });
 
@@ -74,7 +75,7 @@ execFileSync('dist/flight-test.exe', { stdio: 'inherit' });
 function crewUrl(value) {
   const url = value.trim().replace(/\/+$/, '');
   if (/^https:\/\/[^\s"'<>^&|]+$/.test(url) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) return url;
-  throw new Error(`VQFA_URL must be the crew centre's https:// address, not "${value}"`);
+  throw new Error(`AVIYO_URL must be the crew centre's https:// address, not "${value}"`);
 }
 assert.equal(crewUrl(' https://crew.vqfa.co.uk/ '), 'https://crew.vqfa.co.uk');
 assert.equal(crewUrl('http://localhost:3000'), 'http://localhost:3000');
@@ -101,8 +102,8 @@ writeFileSync('dist/ui.html', readFileSync('ui.html', 'utf8')
     : kind === 'img' ? `<b>${VA_NAME}</b>` : ''))
   .replaceAll('vQFA', VA_NAME));
 writeFileSync('dist/AppInfo.cs', `static class AppInfo { public const string Version = ${JSON.stringify(version)};
-  public const string DefaultServer = ${JSON.stringify(crewUrl(process.env.VQFA_URL))};
-  public const string ApiServer = ${JSON.stringify(crewUrl(process.env.VQFA_API_URL || process.env.VQFA_URL))}; }\n`);
+  public const string DefaultServer = ${JSON.stringify(crewUrl(SITE))};
+  public const string ApiServer = ${JSON.stringify(crewUrl(process.env.AVIYO_API_URL || SITE))}; }\n`);
 const ICON = ART.icon && fileURLToPath(ART.icon);
 csc(['-target:winexe', `-out:${APP}/${VA_NAME} ACARS.exe`, ...(ICON ? [`-win32icon:${ICON}`] : []), '-resource:dist\\ui.html,ui.html',
   `-r:${lib}/Microsoft.Web.WebView2.Core.dll`, `-r:${lib}/Microsoft.Web.WebView2.WinForms.dll`, `-r:${fsuipc}`,

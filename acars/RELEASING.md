@@ -6,8 +6,8 @@ The Windows build workflow runs on pushes to `main` that change `acars/`, and ca
 
 Add this repository variable under **Settings → Secrets and variables → Actions → Variables**:
 
-- `VQFA_URL`: the public base URL of the live vQFA crew centre, including `https://` and with no trailing slash (for example, `https://crew.your-domain.example`). This URL is compiled into the app as its default server.
-- `VQFA_API_URL` (optional): the address the app sends its API calls to (logging in, bookings, PIREPs, the live map, updates), for example `https://api.vqfa.co.uk`. It must reach the same crew centre server, which needs `API_URL` set to the same address. Unset, the app uses `VQFA_URL` for everything. Only set it once that address answers (`https://api.vqfa.co.uk/api/acars-version` shows JSON), or every pilot's app built with it can't reach the crew centre.
+- `AVIYO_URL` (only needed to release): the public base URL of the live vQFA crew centre, including `https://` and with no trailing slash (for example, `https://crew.your-domain.example`). This URL is compiled into the app as its default server.
+- `AVIYO_API_URL` (optional): the address the app sends its API calls to (logging in, bookings, PIREPs, the live map, updates), for example `https://api.vqfa.co.uk`. It must reach the same crew centre server, which needs `API_URL` set to the same address. Unset, the app uses `AVIYO_URL` for everything. Only set it once that address answers (`https://api.vqfa.co.uk/api/acars-version` shows JSON), or every pilot's app built with it can't reach the crew centre.
 
 Optionally add this repository secret under **Settings → Secrets and variables → Actions → Secrets**:
 

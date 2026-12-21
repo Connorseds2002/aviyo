@@ -4,7 +4,7 @@ name: ACARS build
 # minutes, so this runs only when the app changes. Pull requests and other branches get the same tests, build and checks as main, so a
 # broken installer is caught before it merges; only main publishes it (crew centre, GitHub Release, staff message). By hand: Actions > ACARS build > Run workflow.
 on:
-  # Started by hand only, until Aviyo's address (the Actions variable VQFA_URL) is set.
+  # Started by hand only. Without the Actions variable AVIYO_URL it makes a test build and releases nothing.
   pull_request:
     paths: ['acars/**', 'core/brand.js', '.github/workflows/acars-build.yml']
   workflow_dispatch:
@@ -41,8 +41,8 @@ jobs:
       - name: Build Windows app
         run: npm run build
         env:
-          VQFA_URL: ${{ github.event_name == 'pull_request' && 'https://crew.example.invalid' || vars.VQFA_URL }}
-          VQFA_API_URL: ${{ github.event_name != 'pull_request' && vars.VQFA_API_URL || '' }} # optional: the API address, e.g. https://api.vqfa.co.uk (unset = VQFA_URL)
+          AVIYO_URL: ${{ github.event_name == 'pull_request' && 'https://crew.example.invalid' || vars.AVIYO_URL }}
+          AVIYO_API_URL: ${{ github.event_name != 'pull_request' && vars.AVIYO_API_URL || '' }} # optional: the API address, e.g. https://api.vqfa.co.uk (unset = AVIYO_URL)
           # Code signing (optional, see acars/build.mjs). All unset = an unsigned build, as before.
           AZURE_SIGNING_ENDPOINT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ENDPOINT || '' }}
           AZURE_SIGNING_ACCOUNT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ACCOUNT || '' }}
@@ -56,11 +56,11 @@ jobs:
           AZURE_SIGNING_ACCOUNT: ${{ github.event_name != 'pull_request' && vars.AZURE_SIGNING_ACCOUNT || '' }}
       - name: Publish to the crew centre
         # main only: a build started from another branch must never be published to pilots
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: vars.AVIYO_URL && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: node publish.mjs # only when acars/package.json has a new version; skipped without ACARS_RELEASE_KEY
         env:
-          VQFA_URL: ${{ vars.VQFA_URL }}
-          VQFA_API_URL: ${{ vars.VQFA_API_URL }} # the API's own address, when it runs apart from the website
+          AVIYO_URL: ${{ vars.AVIYO_URL }}
+          AVIYO_API_URL: ${{ vars.AVIYO_API_URL }} # the API's own address, when it runs apart from the website
           ACARS_RELEASE_KEY: ${{ secrets.ACARS_RELEASE_KEY }}
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
@@ -79,14 +79,14 @@ jobs:
           DISCORD_STAFF_WEBHOOK: ${{ secrets.DISCORD_STAFF_WEBHOOK }}
           BEFORE: ${{ github.event.before }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          VQFA_URL: ${{ vars.VQFA_URL }}
+          AVIYO_URL: ${{ vars.AVIYO_URL }}
 
   # Creates the GitHub Release that the crew centre's "Update from GitHub" pulls: one per version (tag acars-v<version>). A push that
   # doesn't change the version finds it and does nothing. Linux, so the script runs in bash; pull requests never reach this job.
   release:
     needs: build
     # main only: a build started from another branch must never become the release that admins pull as production
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: vars.AVIYO_URL && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
