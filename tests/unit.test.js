@@ -432,7 +432,12 @@ test('review rules: ACARS telemetry matches only over the limit, never when the 
     ['gear_up', { gear_up: 1 }, { gear_up: 0 }, 'Gear-up landing'],
     ['diverted', { landed_nm: 45 }, { landed_nm: 3 }, 'Landed 45 nm from YMML'],
   ];
-  assert.deepEqual(await why('crash', { arr: 'YSSY', crashed: 1 }), [], 'training flight (same departure and arrival): accepted');
+  const circuits = { arr: 'YSSY', crashed: 1 };
+  assert.deepEqual(await why('crash', circuits), ['Crashed'], 'same departure and arrival, but staff added no such route: the rules apply');
+  await q("INSERT INTO routes (flight, dep, arr, aircraft) VALUES ('QFA99', 'YSSY', 'YSSY', 'B738')").run();
+  assert.deepEqual(await why('crash', circuits), [], 'training flight on a route staff added: accepted');
+  await q("UPDATE routes SET active = 0 WHERE flight = 'QFA99'").run();
+  assert.deepEqual(await why('crash', circuits), ['Crashed'], 'a hidden route does not count');
   for (const [key, hit, miss, text] of cases) {
     assert.deepEqual(await why(key, hit), [text], key);
     assert.deepEqual(await why(key, miss), [], `${key}: under the limit`);

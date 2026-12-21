@@ -48,7 +48,7 @@ jobs:
       - name: Install dependencies (the MySQL driver)
         run: npm ci
 
-      # Lists the changed files in the run's summary, and decides which test sets below need to run.
+      # Lists the changed files in the run's summary, and decides which checks below need to run.
       - name: What changed
         id: changed
         shell: bash
@@ -61,21 +61,12 @@ jobs:
           fi
           { echo '### Changed files'; echo '```'; echo "$files"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           has() { [ -n "$all" ] || grep -qE "$1" <<< "$files"; }
-          if has '^(server\.js|core/|api/|web/(index|views)\.js|web/pages/|scripts/|tests/|package(-lock)?\.json|\.github/)'; then echo server=true >> "$GITHUB_OUTPUT"; fi
-          if has '^acars/'; then echo acars=true >> "$GITHUB_OUTPUT"; fi
+          if has '^(server\.js|core/|api/|web/|acars/|scripts/|tests/|package(-lock)?\.json|\.github/)'; then echo tests=true >> "$GITHUB_OUTPUT"; fi
           if has '^(web/assets/|\.github/)'; then echo assets=true >> "$GITHUB_OUTPUT"; fi
 
-      - name: Logic tests (server code without the server)
-        if: steps.changed.outputs.server
-        run: npm run test:unit
-
-      - name: API tests (public API and ACARS app API)
-        if: steps.changed.outputs.server || steps.changed.outputs.acars
-        run: npm run test:api
-
-      - name: Website tests (pages, logins, staff, admin)
-        if: steps.changed.outputs.server || steps.changed.outputs.assets
-        run: npm run test:web
+      - name: Tests (every file in tests/)
+        if: steps.changed.outputs.tests
+        run: npm test
 
       - name: Browser scripts have no syntax errors
         if: steps.changed.outputs.assets

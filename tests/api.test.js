@@ -82,9 +82,6 @@ test('ACARS API: key login, bookings, positions, filing a flight once', async ()
   const report = { booking_id: bookings[0].id, flight: 'QFA1', dep: 'YSSY', arr: 'YMML', aircraft: 'B738', flight_time_min: 85, fuel_kg: 4200, landing_rate: -140 };
   assert.equal((await api('/api/acars/pirep', key, { ...report, dep: 'SYD' })).status, 400, 'bad airport code');
   assert.equal((await api('/api/acars/pirep', key, { ...report, landing_lat: -37.7 })).status, 400, 'touchdown needs both lat and lon');
-  for (const other of [{ arr: 'YBBN' }, { flight: 'QFA9' }]) { // the arrival moves the pilot: it must be the booked one
-    assert.equal((await api('/api/acars/pirep', key, { ...report, ...other })).status, 400, JSON.stringify(other));
-  }
   assert.equal((await api('/api/acars/pirep', key, { ...report, landing_lat: 'x', landing_lon: 144.8 })).status, 400);
   report.landing_lat = -37.67; report.landing_lon = 144.84;
   const filed = await api('/api/acars/pirep', key, report);
@@ -125,6 +122,24 @@ test('ACARS API: a jumpseat during the flight does not stop it being filed', asy
   assert.match(shown, /10:05:00<\/td><td>Gear up<\/td><td>2400 ft<\/td><td>160 kt/);
   assert.match(shown, /&#60;b&#62;x&#60;\/b&#62;/);
   assert.equal((await api('/api/acars/pirep', key, { flight: 'QFA9', dep: 'YSSY', arr: 'YMML', flight_time_min: 60, events: 'nope' })).status, 201, 'a broken log never stops filing');
+});
+
+test('ACARS API: a route staff change during the flight still files, once, and goes to review', async () => {
+  await jpost('/api/jumpseat', { icao: 'YSSY' }, pilot);
+  await form('/book', { route_id: 1 }, pilot);
+  const { bookings } = await (await api('/api/acars/bookings', key)).json();
+  const rename = (flight) => dbFor(dbName).prepare('UPDATE routes SET flight = ? WHERE id = 1').run(flight);
+  await rename('QFA11');
+  const report = { booking_id: bookings[0].id, flight: 'QFA1', dep: 'YSSY', arr: 'YMML', flight_time_min: 85 };
+  const claim = await form('/claim', { ...report, proof: 'https://imgur.com/a' }, pilot);
+  assert.equal(claim.status, 400, 'a mistyped claim is still refused, so the pilot can fix it');
+  const filed = await api('/api/acars/pirep', key, report);
+  assert.equal(filed.status, 201);
+  const { id, status } = await filed.json();
+  assert.equal(status, 'pending');
+  assert.match((await dbFor(dbName).prepare('SELECT review_reasons FROM pireps WHERE id = ?').get(id)).review_reasons, /Doesn't match booking QFA11 YSSY–YMML/);
+  assert.equal((await api('/api/acars/pirep', key, report)).status, 409, 'a retry is not filed twice');
+  await rename('QFA1');
 });
 
 test('system checks: a gear-up landing while the log had the gear down is flagged for the code, not held against the flight', async () => {

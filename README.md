@@ -134,7 +134,7 @@ or resetting a password, and the ACARS app login) read the visitor's IP from the
 exposed directly to the internet, anyone could fake that header and get around them.
 
 1. Push this folder to a GitHub repository. [CI](.github/workflows/ci.yml) tests every push. It lists the changed files in the run summary
-   and runs only the test sets they affect: logic (`npm run test:unit`), API (`test:api`), website (`test:web`), and a syntax check of `web/assets/`.
+   and runs every test (`npm test`) if they touch code, plus a syntax check of `web/assets/` if it changed.
    Doc-only pushes don't run at all, and a newer push cancels the older run. The Windows [ACARS build](.github/workflows/acars-build.yml)
    (2x minutes) runs when `acars/` changes: its flight tests on pull requests, and the build, checks and publish on `main` or when started by hand from the Actions tab. Run the server's tests locally with `npm test`, and the ACARS app's on Windows with `cd acars && npm test`.
 2. Create the service from that repo. Start command: `npm start`. Add the variables from `.env.example` in the host's dashboard.
@@ -196,7 +196,7 @@ What protects the site, and what to keep in mind when changing it:
   scripts plus, by exact address, Cloudflare Turnstile, Leaflet (`/map`) and globe.gl (`/book`). Put page behaviour in a file
   in `web/assets/` (shared bits are in `web/assets/site.js`), never `<script>...</script>` or `onclick="..."`; for an "are you sure?"
   use `postButton`'s last argument. Changing a CDN version in `web/assets/map.js` or `web/assets/book.js`? Change the policy too.
-  `npm run test:web` checks both.
+  `npm test` checks both.
 - **Text is escaped.** Pages are built with ``html`...` `` (`core/lib.js`), which escapes every value. Browser scripts use `textContent`. Discord messages escape Discord's markdown in names and other text (`core/messages.js`).
 - **CSRF.** The session cookie is `SameSite=Strict`, and any form another website submits is refused (`Sec-Fetch-Site`), the login form included.
 - **Logins.** Passwords are scrypt hashes; session tokens, email codes and reset links are stored only as sha256 hashes;

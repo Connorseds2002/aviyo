@@ -116,6 +116,7 @@ test('security: login throttle and anti-framing headers', async () => {
 
 test('backups: daily copy on start, download for full admins only', async () => {
   assert.equal(readdirSync(join(dir, 'backups')).filter((f) => f.endsWith('.sql')).length, 1, 'backup taken at start');
+  assert.ok(!readdirSync(join(dir, 'backups')).includes('unfinished.part'), 'renamed once complete');
   assert.match(await page('/admin', admin), /Download a backup now/);
   const liveKey = await apiKey(admin);
   const file = await get('/admin/backup', admin);

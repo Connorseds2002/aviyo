@@ -118,7 +118,7 @@ export function routeSegments(a, b) {
 }
 
 // Every active route on a world map (the outline is /world.svg: same-origin, so no consent needed), zoomed to where we fly, with the
-// routes from the pilot's airport in red. Airport positions come from the places table (airportCoords); airports it doesn't know are
+// routes from the pilot's airport in blue. Airport positions come from the places table (airportCoords); airports it doesn't know are
 // left out, and without any the map is skipped. Equirectangular in a 360 x 180 box, y = 90 - lat; x starts at `cut`, the middle of
 // the widest stretch of longitude with no airport, so the network sits in one piece (for Australia, the Pacific isn't split).
 async function routeMap(here) {
@@ -156,7 +156,7 @@ async function routeMap(here) {
 ${codes.map((c) => { const [px, y] = at(c), big = c === here || dests.has(c); return html`<g><title>${c}</title>
 <circle cx="${n(px)}" cy="${n(y)}" r="${n((c === here ? 2.4 : big ? 1.7 : 1.2) * k)}" class="${c === here ? 'here' : big ? 'dest' : 'apt'}"/>
 ${big ? html`<text x="${n(px + 2.2 * k)}" y="${n(y - 1.6 * k)}" font-size="${n(5 * k)}">${c}</text>` : ''}</g>`; })}</svg>
-<p class="muted">Red: the routes from ${here ?? 'your airport'} (${dests.size ? [...dests].join(', ') : 'none'}). Grey: every other route we fly. Hover an airport for its code.</p>`;
+<p class="muted">Blue: the routes from ${here ?? 'your airport'} (${dests.size ? [...dests].join(', ') : 'none'}). Grey: every other route we fly. Hover an airport for its code.</p>`;
 }
 
 // The password (and 2FA code, if on) is asked again before account settings open, for 10 minutes. An account with no password

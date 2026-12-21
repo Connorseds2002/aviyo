@@ -25,6 +25,11 @@ test('log-in guesses sent at once: the first 10 are checked, the other 15 are re
   assert.equal(pages.filter((p) => /Too many wrong passwords/.test(p)).length, 15);
 });
 
+test('vAMSYS transfer requests sent at once: one is saved', async () => {
+  const replies = await Promise.all(Array.from({ length: 4 }, () => form('/transfer', { hours: '100', proof: 'https://i.imgur.com/v.png' }, pilot)));
+  assert.deepEqual(replies.map((r) => r.status).sort(), [303, 400, 400, 400]);
+});
+
 test('the same route sent at once makes one booking, and every answer names it', async () => {
   const replies = await Promise.all(Array.from({ length: 4 }, () => api('/api/acars/book', key, { route_id: 1 })));
   assert.deepEqual(replies.map((r) => r.status), [200, 200, 200, 200]);
