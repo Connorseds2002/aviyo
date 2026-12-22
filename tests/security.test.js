@@ -2,8 +2,9 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dbFor, useServer } from './helpers.js';
+import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, dbName, form, page, register, mailed } = useServer(4041);
+const { ready, dbName, form, page, sid, register, mailed } = useServer(4041);
 const db = dbFor(dbName);
 before(async () => { await ready; await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
 const resetLink = (email) => mailed(email, /reset\?token=([a-f0-9]{64})/, () => form('/forgot', { email }));
@@ -30,4 +31,18 @@ test('a reset link that confirms an address for the first time closes every olde
   assert.deepEqual([user.discord_id, user.google_id], [null, null]);
   assert.notEqual(user.apikey, 'old');
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(id)).n, 0);
+});
+
+test('staff with a passkey must use it: a password alone cannot set up new two-factor login', async () => {
+  await register('Staffer', 'staffer@x.io');
+  const { id } = await db.prepare("SELECT id FROM users WHERE email = 'staffer@x.io'").get();
+  await db.prepare("UPDATE users SET perms = 'users' WHERE id = ?").run(id);
+  const login = async () => sid(await form('/login', { email: 'staffer@x.io', password: 'password1' }));
+  assert.match(await page('/2fa/setup', await login()), /name="secret"/, 'no passkey yet: they set 2FA up');
+  await db.prepare("INSERT INTO passkeys (id, user_id, public_key, alg, name, created) VALUES ('pk-2', ?, 'x', -7, 'Phone', 1)").run(id);
+  const cookie = await login();
+  assert.match(await page('/2fa/setup', cookie), /Use your passkey/);
+  const secret = 'A'.repeat(32);
+  assert.match(await (await form('/2fa/setup', { secret, code: codeAt(secret, stepNow()) }, cookie)).text(), /Use your passkey/);
+  assert.equal((await db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(id)).totp_secret, null);
 });

@@ -68,10 +68,18 @@ ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
 ${forced ? html`<form method="post" action="/logout"><button class="link">Cancel and log out</button></form>` : html`<p><a href="/dashboard">Back</a></p>`}
 </section><script src="/qrcode.js"></script>`); // web/assets/site.js draws the QR code from #qr's data-link
 
+// Staff who already have a passkey log in with it: their password alone must not be enough to set up a new second factor.
+const usePasskeyPage = async () => await layout('Use your passkey', null, html`<section class="card narrow"><h1>Use your passkey</h1>
+<p>Staff accounts need two-factor login, and yours has a passkey.</p>
+<p>Log out, then choose <b>Log in with a passkey</b>.</p>
+<form method="post" action="/logout"><button>Log out</button></form>
+<p class="muted">Lost your passkey? Ask an admin to turn off 2FA on your account.</p></section>`);
+
 // Staff must use 2FA, so it's forced at setup and can't be turned off by them.
 async function setupUser(req, res) {
   const login = await webLogin(req);
   if (!login) return redirect(res, '/login');
+  if (login.step === '2fa-setup' && await q('SELECT 1 FROM passkeys WHERE user_id = ?').get(login.user.id)) return { passkey: true };
   if (login.step === '2fa-setup' || (!login.step && !login.user.totp_secret)) return { user: login.user, forced: !!login.step };
   return redirect(res, login.step ? '/verify' : '/dashboard');
 }
@@ -146,12 +154,14 @@ export default {
   // factor and lock the pilot out. Staff who must set it up before anything else (s.forced) have no other way in, so they skip it.
   'GET /2fa/setup': async (req, res) => {
     const s = await setupUser(req, res);
+    if (s?.passkey) return await usePasskeyPage();
     if (s?.user && !s.forced && !await isUnlocked(req)) return redirect(res, '/account');
     if (s?.user) return await setupPage(s.user, newSecret(), s.forced);
   },
 
   'POST /2fa/setup': async (req, res, user, f) => {
     const s = await setupUser(req, res);
+    if (s?.passkey) return await usePasskeyPage();
     if (!s?.user) return;
     if (!s.forced && !await isUnlocked(req)) return redirect(res, '/account');
     const secret = String(f.secret || '');

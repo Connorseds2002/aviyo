@@ -85,8 +85,8 @@ ${isSelf ? html`<p class="muted">This is your own account. Staff can't change th
 <label>VATSIM CID <input name="vatsim" value="${pilot.vatsim}" inputmode="numeric"></label>
 <label>IVAO VID <input name="ivao" value="${pilot.ivao}" inputmode="numeric"></label>
 <label>SimBrief username <input name="simbrief" value="${pilot.simbrief}"></label>
-${pilot.totp_secret && !isSelf ? html`<label class="check"><input type="checkbox" name="reset_2fa" value="1">
- Turn off 2FA (they lost their phone; staff must set it up again at next login)</label>` : ''}
+${!isSelf && (pilot.totp_secret || await q('SELECT 1 FROM passkeys WHERE user_id = ?').get(pilot.id)) ? html`<label class="check"><input type="checkbox" name="reset_2fa" value="1">
+ Turn off 2FA and remove their passkeys (they lost their phone; staff must set it up again at next login)</label>` : ''}
 ${isSelf ? '' : html`<label class="check"><input type="checkbox" name="suspended" value="1"${pilot.suspended ? html` checked` : ''}>
  Suspended (cannot log in or use ACARS)</label>`}
 ${user.admin && !isSelf ? html`${permissionsFieldset(pilot)}${tempNickField(pilot)}` : ''}
@@ -120,7 +120,10 @@ ${postButton('/admin/user/reset', { id: pilot.id }, 'Send password reset email',
       if ('discord_nick' in f) await q('UPDATE users SET discord_nick = ? WHERE id = ?').run(['full', 'first', 'staff'].includes(f.discord_nick) ? f.discord_nick : null, pilot.id);
     }
     const reset2fa = f.reset_2fa && !isSelf;
-    if (reset2fa) await q('UPDATE users SET totp_secret = NULL, totp_last = NULL WHERE id = ?').run(pilot.id);
+    if (reset2fa) {
+      await q('UPDATE users SET totp_secret = NULL, totp_last = NULL WHERE id = ?').run(pilot.id);
+      await q('DELETE FROM passkeys WHERE user_id = ?').run(pilot.id); // the lost phone may hold one
+    }
     if (suspended || reset2fa) { await q('DELETE FROM sessions WHERE user_id = ?').run(pilot.id); await endAppLogins(pilot.id); } // log them out everywhere, ACARS apps too
     await syncPilot(pilot.id); // suspended: Pilot role removed; name: new nickname
     redirect(res, `/admin/user?id=${pilot.id}`);
