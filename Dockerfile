@@ -20,7 +20,7 @@ COPY api/ api/
 COPY web/ web/
 # The website serves the ACARS app's square logo as /acars-logo.png; nothing else from acars/ is needed.
 COPY acars/logo-tail.png acars/
-# The one-time copy from an old SQLite file to MySQL (README, "Moving an existing SQLite site to MySQL").
+# The one-time copy from an old SQLite file to MySQL (scripts/migrate-sqlite.mjs).
 COPY scripts/ scripts/
 COPY docker/entrypoint.sh /usr/local/bin/vqfa-entrypoint.sh
 
