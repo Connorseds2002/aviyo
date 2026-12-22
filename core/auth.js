@@ -1,6 +1,7 @@
 // Logins: passwords, website sessions, ACARS API keys and staff permissions.
 import { VA_NAME } from './brand.js';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { promisify } from 'node:util';
 import { q, transaction } from './db.js';
 import { PERMS, BASE_URL } from './config.js';
@@ -91,7 +92,19 @@ export const loginSucceeded = async (email) => await q('DELETE FROM login_failur
 
 // The visitor's IP address. Behind the host's proxy (see README) that's the last X-Forwarded-For entry, which the proxy adds;
 // without a proxy anyone could write that header, so the per-network limits below need one.
-export const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
+export const clientIp = (req) => networkOf(String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress);
+
+// What the limits count by: an IPv4 address, or the first half (/64) of an IPv6 one. One home gets a whole /64, so counting
+// single IPv6 addresses would limit nobody. Anything that isn't an address is kept as it is, cut to fit the table.
+export function networkOf(address) {
+  const ip = String(address ?? '').replace(/^::ffff:(?=\d+\.)/i, ''); // IPv4 written as IPv6
+  if (isIP(ip) !== 6) return ip.slice(0, 64);
+  const [head, tail] = ip.split('%')[0].split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) while (groups.length < 4 && groups.length + (tail ? tail.split(':').length : 0) < 8) groups.push('0');
+  const four = [...groups, ...(tail ? tail.split(':') : [])].slice(0, 4).map((g) => parseInt(g, 16).toString(16));
+  return `${four.join(':')}::/64`;
+}
 
 // Password hashing for visitors, per network: scrypt is slow on purpose, and a login with a made-up email is hashed too
 // (so its timing doesn't give away which emails have accounts). The per-email lock can't stop a stream of different

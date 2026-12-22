@@ -816,3 +816,18 @@ test('SimBrief route path: origin, waypoints, destination; bad or missing points
   assert.deepEqual(routePath({ ...o, navlog: { fix: { pos_lat: '-35', pos_long: '149' } } }).length, 3, 'one waypoint comes as an object, not a list');
   assert.deepEqual(routePath({}), [], 'no plan data: no path');
 });
+
+test('network limits: IPv4 counts by address, IPv6 by its /64', async () => {
+  const { networkOf } = await import('../core/auth.js');
+  assert.equal(networkOf('203.0.113.9'), '203.0.113.9');
+  assert.equal(networkOf('::ffff:203.0.113.9'), '203.0.113.9', 'IPv4 written as IPv6 is still that one visitor');
+  for (const same of ['2001:db8:1:2::1', '2001:0db8:0001:0002:ffff:ffff:ffff:ffff', '2001:DB8:1:2:3::', '2001:db8:1:2:a:b:c:d%eth0']) {
+    assert.equal(networkOf(same), '2001:db8:1:2::/64', same);
+  }
+  assert.notEqual(networkOf('2001:db8:1:3::1'), networkOf('2001:db8:1:2::1'));
+  assert.equal(networkOf('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(networkOf('::1'), '0:0:0:0::/64');
+  assert.equal(networkOf('::2:3:4:5:6:7:8'), '0:2:3:4::/64');
+  assert.equal(networkOf('2001:db8:1::4:5:6:7'), '2001:db8:1:0::/64');
+  assert.equal(networkOf('x'.repeat(500)).length, 64);
+});
