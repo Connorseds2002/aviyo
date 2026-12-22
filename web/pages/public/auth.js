@@ -175,6 +175,7 @@ export default {
   ...oauthRoutes,
 
   'POST /register/oauth': async (req, res, user, f) => {
+    await limitHere(req, 'oauth-join', 20); // the answer says whether an email already has an account
     const signup = oauthSignups.get(f.token);
     if (!signup || signup.expires < Date.now()) bad('This sign-up expired. Start again from the Join page.');
     const { provider, profile } = signup;

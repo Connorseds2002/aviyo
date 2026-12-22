@@ -152,3 +152,9 @@ test('forgot password: each network may ask 20 times in 15 minutes', async () =>
   assert.equal(asked.filter((s) => s === 429).length, 1);
   assert.equal(await ask('192.0.2.10'), 200, 'other networks are unaffected');
 });
+
+test('joining with Discord or Google: each network may try 20 times in 15 minutes', async () => {
+  const join = async () => (await fetch(`${base}/register/oauth`, { method: 'POST', body: new URLSearchParams({ token: 'x' }), headers: { 'x-forwarded-for': '192.0.2.20' } })).status;
+  const tries = await Promise.all(Array.from({ length: 21 }, join));
+  assert.deepEqual([tries.filter((s) => s === 400).length, tries.filter((s) => s === 429).length], [20, 1]);
+});
