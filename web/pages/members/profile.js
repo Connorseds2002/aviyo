@@ -230,10 +230,13 @@ export default {
     if (user.pass === NO_PASSWORD) {
       if (await sessionAge(req) > 10 * 60e3) return await fail('Log out and log in again with Discord or Google, then come back within 10 minutes.');
     } else if (!(await checkPassword(String(f.password || '').slice(0, 257), user.pass))) return await fail('That password is wrong.');
-    if (user.totp_secret) {
-      if (!await takeCode(user, f.code)) return await fail('That 2FA code is wrong or was already used.');
-    }
     await loginSucceeded(user.email);
+    if (user.totp_secret) {
+      const codeKey = `code:${user.email}`; // as at login (verify.js): its own count, which a correct password doesn't clear
+      if (!await reserveTry(codeKey)) return await fail('Too many wrong codes. Try again in 15 minutes.');
+      if (!await takeCode(user, f.code)) return await fail('That 2FA code is wrong or was already used.');
+      await loginSucceeded(codeKey);
+    }
     await unlockSession(req);
     redirect(res, '/account');
   },

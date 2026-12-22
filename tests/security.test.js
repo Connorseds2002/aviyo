@@ -65,3 +65,11 @@ test('a 2FA code works once, even when several logins send it at the same moment
   const results = await Promise.all(logins.map((cookie) => form('/verify', { code }, cookie)));
   assert.equal(results.filter((r) => r.status === 303).length, 1);
 });
+
+test('account settings: a correct password does not reset the count of wrong 2FA codes', async () => {
+  const cookie = await register('Guesser', 'guesser@x.io');
+  await setup2fa(cookie);
+  for (let i = 0; i < 10; i++) await form('/account', { password: 'password1', code: '000000' }, cookie);
+  await form('/login', { email: 'guesser@x.io', password: 'password1' }); // clears the password count
+  assert.match(await (await form('/account', { password: 'password1', code: '000000' }, cookie)).text(), /Too many wrong codes/);
+});
