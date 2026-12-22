@@ -2,10 +2,10 @@
 // After any of these the login is only half done until the email is confirmed and any 2FA code entered (see verify.js).
 import { VA_NAME } from '../../../core/brand.js';
 import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
-import { q } from '../../../core/db.js';
-import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX } from '../../../core/lib.js';
-import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
-  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins } from '../../../core/auth.js';
+import { q, transaction } from '../../../core/db.js';
+import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX, EMAIL_TAKEN } from '../../../core/lib.js';
+import { sessionId, hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
+  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isStaff, isUnlocked, limitHere } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
 import { layout, authForm, agreeBox } from '../../views.js';
@@ -23,7 +23,7 @@ async function checkJoin(f) {
   if (!isEmail(email)) return { error: 'Enter a valid email.' };
   if (!name) return { error: 'Enter your name.' };
   if (await q('SELECT 1 FROM users WHERE email = ?').get(email)) {
-    return { error: 'That email is already registered. Log in, then link Discord or Google on your dashboard.' };
+    return { error: 'That email is already registered. Log in, then link Discord or Google in your account settings.' };
   }
   return { email, name };
 }
@@ -31,9 +31,10 @@ async function checkJoin(f) {
 // The new account's session starts at the "confirm your email" step.
 async function createAccount(req, res, { email, name, pass, emailVerified = null, set = {} }) {
   const isFirstUser = !await q('SELECT 1 FROM users LIMIT 1').get(); // shortcut: first account becomes admin; fine while staff set the site up first
-  const id = (await q(`INSERT INTO users (email, name, pass, admin, apikey, created, terms_accepted, email_verified)
+  // sqlSafe: the same form sent twice at once. checkJoin passed both; the database takes one.
+  const id = (await sqlSafe(async () => await q(`INSERT INTO users (email, name, pass, admin, apikey, created, terms_accepted, email_verified)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(email, name, pass, isFirstUser ? 1 : 0, sha256(randomToken()), Date.now(), Date.now(), emailVerified)).lastInsertRowid;
+    .run(email, name, pass, isFirstUser ? 1 : 0, sha256(randomToken()), Date.now(), Date.now(), emailVerified), EMAIL_TAKEN)).lastInsertRowid;
   for (const [column, value] of Object.entries(set)) await q(`UPDATE users SET ${column} = ? WHERE id = ?`).run(value, id);
   if (emailVerified) await welcome(Number(id)); // Google already confirmed the address
   await startSession(req, res, id);
@@ -79,7 +80,7 @@ const OAUTH = {
     },
   },
 };
-const oauthStates = new Map(); // state -> { provider, userId (when linking), expires }
+const oauthStates = new Map(); // state -> { provider, userId and session (when linking), expires }
 const oauthSignups = new Map(); // token -> { provider, profile, expires }: new pilots finishing the join form
 const forget = (map) => { for (const [key, v] of map) if (v.expires < Date.now()) map.delete(key); };
 
@@ -95,31 +96,38 @@ ${agreeBox}<button>Join ${VA_NAME}</button></form></section>`);
 // `column` is 'discord_id' or 'google_id'; `p.email` is set only when Google has confirmed the address.
 export async function accountForProfile(column, p) {
   const linked = await q(`SELECT * FROM users WHERE ${column} = ?`).get(p.id);
-  if (linked || !p.email) return linked ?? null;
+  // isEmail first, as everywhere else an email is looked up.
+  if (linked || !isEmail(p.email)) return linked ?? null;
   // Google confirmed they own this email, so link it to the account with that email.
   const account = await q('SELECT * FROM users WHERE email = ?').get(p.email);
   if (!account) return null;
-  if (!account.email_verified) {
-    // Never confirmed: someone else may have registered this email first. Shut every way back in they could have.
-    await q(`UPDATE users SET pass = ?, email_verified = ?, discord_id = NULL, discord_perms = NULL, discord_roles = NULL, rank_id = NULL, totp_secret = NULL, totp_last = NULL, apikey = ? WHERE id = ?`)
-      .run(NO_PASSWORD, Date.now(), sha256(randomToken()), account.id);
-    await q('DELETE FROM sessions WHERE user_id = ?').run(account.id);
-    await endAppLogins(account.id);
-  }
-  await q(`UPDATE users SET ${column} = ? WHERE id = ?`).run(p.id, account.id);
-  return await q('SELECT * FROM users WHERE id = ?').get(account.id);
+  const staff = await isStaff(account);
+  const mine = await transaction(async (tx) => {
+    // Locked and read again: it must still have this email when it's linked.
+    const now = await tx('SELECT email, email_verified FROM users WHERE id = ? FOR UPDATE').get(account.id);
+    if (now?.email !== account.email) return false;
+    if (!now.email_verified) { // someone else may have registered this email first
+      await closeOldWays(tx, account.id, staff);
+      await tx('UPDATE users SET pass = ?, email_verified = ? WHERE id = ?').run(NO_PASSWORD, Date.now(), account.id);
+    }
+    await tx(`UPDATE users SET ${column} = ? WHERE id = ?`).run(p.id, account.id);
+    return true;
+  });
+  return mine ? await q('SELECT * FROM users WHERE id = ?').get(account.id) : null;
 }
 
 const oauthRoutes = {};
 for (const [provider, o] of Object.entries(OAUTH)) {
   const callback = `${BASE_URL}/auth/${provider}/callback`;
 
-  // Starts "Log in / Join with ..." (visitor) or "Link ..." (logged-in pilot, from the dashboard).
-  oauthRoutes[`GET /auth/${provider}`] = (req, res, user) => {
+  // Starts "Log in / Join with ..." (visitor) or "Link ..." (logged-in pilot, from account settings).
+  oauthRoutes[`GET /auth/${provider}`] = async (req, res, user) => {
     if (!o.clientId) throw new HttpError(404, `${provider} login is not set up`);
+    if (user && !await isUnlocked(req)) return redirect(res, '/account'); // so a stolen session can't add its own way back in
+    await limitHere(req, 'oauth'); // each one is kept in memory for 10 minutes
     const state = randomToken();
     forget(oauthStates);
-    oauthStates.set(state, { provider, userId: user?.id ?? null, expires: Date.now() + 10 * 60e3 });
+    oauthStates.set(state, { provider, userId: user?.id ?? null, session: user && sessionId(req), expires: Date.now() + 10 * 60e3 });
     const url = `${o.authorize}?${new URLSearchParams({
       client_id: o.clientId, response_type: 'code', scope: o.scope, redirect_uri: callback, state, ...o.extra,
     })}`;
@@ -143,11 +151,14 @@ for (const [provider, o] of Object.entries(OAUTH)) {
     const p = await o.profile({ authorization: `Bearer ${tokens.access_token}` });
     const set = async (id) => { for (const [c, v] of Object.entries(p.set)) await q(`UPDATE users SET ${c} = ? WHERE id = ?`).run(v, id); };
 
-    if (login.userId) { // linking from the dashboard
-      await sqlSafe(async () => await q(`UPDATE users SET ${o.column} = ? WHERE id = ?`).run(p.id, login.userId), 'That account is already linked to another pilot. Unlink it there first.');
+    if (login.userId) { // linking from account settings
+      // Only while the login that started it still exists: a password reset in between ends it.
+      const { changes } = await sqlSafe(async () => await q(`UPDATE users SET ${o.column} = ? WHERE id = ? AND EXISTS (SELECT 1 FROM sessions WHERE token = ? AND user_id = users.id)`)
+        .run(p.id, login.userId, login.session), 'That account is already linked to another pilot. Unlink it there first.');
+      if (!changes) bad('Login expired. Try again.');
       await set(login.userId);
       await syncPilot(login.userId);
-      return send(res, 200, continuePage('/dashboard'));
+      return send(res, 200, continuePage('/account'));
     }
 
     const account = await accountForProfile(o.column, p);
@@ -169,13 +180,14 @@ export default {
   ...oauthRoutes,
 
   'POST /register/oauth': async (req, res, user, f) => {
+    await limitHere(req, 'oauth-join', 20); // the answer says whether an email already has an account
     const signup = oauthSignups.get(f.token);
     if (!signup || signup.expires < Date.now()) bad('This sign-up expired. Start again from the Join page.');
     const { provider, profile } = signup;
     const join = await checkJoin(f);
     if (join.error) return await finishPage(f.token, { name: f.name, email: f.email }, join.error);
     if (await q(`SELECT 1 FROM users WHERE ${OAUTH[provider].column} = ?`).get(profile.id)) bad('This account already joined. Log in instead.');
-    oauthSignups.delete(f.token);
+    if (!oauthSignups.delete(f.token)) bad('This account already joined. Log in instead.'); // sent twice at once: the first one has it
     await createAccount(req, res, {
       ...join, pass: NO_PASSWORD,
       emailVerified: profile.email && profile.email === join.email ? Date.now() : null, // Google already confirmed it
@@ -206,8 +218,10 @@ export default {
   'POST /forgot': async (req, res, user, f) => {
     const email = String(f.email || '').trim().toLowerCase();
     if (!isEmail(email)) return await forgotPage(null, 'Enter a valid email address, like name@example.com.', String(f.email || '').slice(0, 254));
+    await limitHere(req, 'forgot', 20);
     const account = await q('SELECT * FROM users WHERE email = ? AND suspended = 0').get(email);
-    if (account) await sendPasswordReset(account).catch(async (e) => await logError(e, 'sending password reset', account.id)); // same answer either way, so no code shown
+    // Not awaited, so the answer takes as long whether or not there's an account. A failure is logged; no code is shown.
+    if (account) sendPasswordReset(account).catch(async (e) => await logError(e, 'sending password reset', account.id));
     return await forgotPage("If that email has an account, we've sent it a link. Check your spam folder too.");
   },
 
@@ -218,18 +232,29 @@ export default {
     const tooWeak = passwordError(password);
     if (!tooWeak && !await hashAllowed(req)) return await resetPage(token, TOO_MANY_HERE);
     const pass = tooWeak ? null : await hashPassword(password); // hash first: no wait between the link check and its use
+    const used = 'This link has expired or was already used. Ask for a new one.';
     const account = await resetAccount(token);
-    if (!account) return await resetPage('', 'This link has expired or was already used. Ask for a new one.');
+    if (!account) return await resetPage('', used);
     if (!pass) return await resetPage(token, tooWeak);
     // Opening the emailed link also proves they own the email. 2FA (if on) is still asked at login.
-    await q('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ?')
-      .run(pass, Date.now(), account.id);
+    // Only while the link is still live: used once, and not after an email change sent at the same moment.
+    const staff = await isStaff(account);
+    const saved = await transaction(async (tx) => {
+      // A new API key as well: whoever had the old password could have read the old one.
+      if (!(await tx('UPDATE users SET pass = ?, reset_token = NULL, apikey = ?, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
+        .run(pass, sha256(randomToken()), Date.now(), account.id, account.reset_token)).changes) return false;
+      if (!account.email_verified) await closeOldWays(tx, account.id, staff);
+      return true;
+    });
+    if (!saved) return await resetPage('', used);
     await welcome(account.id); // the reset link confirmed the email: their welcome, if they never had it
     await q('DELETE FROM sessions WHERE user_id = ?').run(account.id); // log out everywhere, in case the old password leaked
     await endAppLogins(account.id); // the ACARS apps too
     await loginSucceeded(account.email);
     return await layout('Password changed', null, html`<section class="card narrow"><h1>Password changed</h1>
-<p>You can now <a href="/login">log in</a> with your new password.</p></section>`);
+<p>You can now <a href="/login">log in</a> with your new password.</p>
+<p>We logged you out everywhere, and your old ACARS API key no longer works.</p>
+<p>Think someone else got in? After logging in, open <b>account settings</b> and remove any passkey, Discord or Google link you don't recognise.</p></section>`);
   },
 
   'GET /login': async (req, res, user) => await loginPage(null, user),
@@ -250,9 +275,15 @@ export default {
     const ok = await checkPassword(password, account?.pass ?? NO_PASSWORD);
     if (!account || !ok) return await loginPage('Wrong email or password.', null, typed);
     await loginSucceeded(email);
-    if (oldHash(account.pass)) await q('UPDATE users SET pass = ? WHERE id = ?').run(await hashPassword(password), account.id); // upgrade to the stronger cost
+    let pass = account.pass;
+    if (oldHash(pass)) { // upgrade to the stronger cost
+      pass = await hashPassword(password);
+      await q('UPDATE users SET pass = ? WHERE id = ? AND pass = ?').run(pass, account.id, account.pass);
+    }
     if (account.suspended) return await loginPage('This account is suspended. Contact staff on Discord.', null, typed);
     await syncPilot(account.id); // also repairs a role someone removed by hand
+    // The password may have been reset while this was checked: the old one must not start a session after that.
+    if (!await q('SELECT 1 FROM users WHERE id = ? AND pass = ?').get(account.id, pass)) return await loginPage('Wrong email or password.', null, typed);
     await startSession(req, res, account.id);
   },
 };

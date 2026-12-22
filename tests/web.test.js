@@ -90,7 +90,9 @@ test('pilots, claims, tours and staff', async () => {
   assert.equal((await form('/admin/ranks', { name: 'First Officer', min_hours: 1, discord_role_id: 'abc' }, staff)).status, 400, 'role IDs are digits');
   assert.equal((await form('/admin/ranks', { name: 'First Officer', min_hours: 1, discord_role_id: '111111111111111111' }, staff)).status, 400, 'the Pilot role: the bot would hand it to every pilot');
   assert.equal((await form('/admin/ranks', { name: 'First Officer', min_hours: 1 }, staff)).status, 303);
-  await form('/admin/ranks', { name: 'Captain', min_hours: 100, min_points: 500, discord_role_id: '123456789012345678' }, staff);
+  const captain = { name: 'Captain', min_hours: 100, min_points: 500, discord_role_id: '123456789012345678' };
+  assert.equal((await form('/admin/ranks', captain, staff)).status, 400, "only the owner sets a rank's Discord role");
+  assert.equal((await form('/admin/ranks', captain, admin)).status, 303);
   assert.match(await page('/admin/ranks', staff), /First Officer[\s\S]*Captain[\s\S]*123456789012345678/);
   assert.match(await page('/dashboard', pilot), /<b>First Officer<\/b> · 3\.4 hours and 34 points[\s\S]*Next rank: Captain in 96\.6 more hours \(at 100 hours \/ 500 points\)/);
   assert.match(await page('/admin/user?id=2', staff), /Rank First Officer/);
@@ -237,7 +239,8 @@ test('login steps: email code, 2FA app code, email change', async () => {
   // changing email sends them back to confirm the new address
   assert.match(await (await form('/profile', { name: 'New', email: 'thief@x.io' }, again)).text(), /current password/, 'a session alone cannot change the email');
   assert.match(await (await form('/profile', { name: 'New', email: 'thief@x.io', current_password: 'wrong1234' }, again)).text(), /current password/);
-  await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, again);
+  assert.match(await (await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, again)).text(), /open account settings first/, '2FA on: the password alone is not enough');
+  assert.equal((await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, c)).status, 303, 'account settings are open in this one');
   assert.equal((await get('/dashboard', again)).headers.get('location'), '/verify');
   await form('/verify', { code: await emailCode(again, 'n2@x.io') }, again);
   assert.equal((await get('/dashboard', again)).status, 200);

@@ -160,7 +160,7 @@ full admins stand in for them.
 
 **Backups.** The server saves a SQL copy of the database every day into `BACKUP_DIR` (`backups/` by default, `/data/backups` in Docker; the last 14 are kept).
 Those copies sit on the same disk, so they protect against mistakes and corruption but not against losing the disk.
-Full admins can download a fresh copy from Admin → Overview → "Download a backup now". Do that regularly and keep the file somewhere else.
+Full admins can download a fresh copy from Admin → Overview → "Download a backup now" (open account settings with your password first). Do that regularly and keep the file somewhere else.
 To restore, run the `.sql` file against the database with the site stopped. It drops and recreates the tables. With Docker: `docker cp aviyo-acars-web:/data/backups/<file>.sql .`, then `docker exec -i aviyo-acars-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < <file>.sql`.
 Backups hold no logins, so after a restore everyone logs in again and pilots generate a new API key on their dashboard (only a hash of each key is stored, so it is shown once, when made).
 

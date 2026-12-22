@@ -3,7 +3,7 @@ import { VA_NAME, VA_SLUG } from '../../../core/brand.js';
 import { PREFIX, DISCORD, GOOGLE } from '../../../core/config.js';
 import { q } from '../../../core/db.js';
 import { html, json, redirect, send, bad, isEmail, networkId, httpUrl, toId, sqlSafe, HttpError, EMAIL_TAKEN, when } from '../../../core/lib.js';
-import { randomToken, endSession, permsOf, isStaff, loginWays, checkPassword, sessionAge, isUnlocked, reserveTry, loginSucceeded, NO_PASSWORD, APP_DAYS, newApiKey } from '../../../core/auth.js';
+import { randomToken, endSession, permsOf, isStaff, removeLoginWay, checkPassword, sessionAge, isUnlocked, reserveTry, loginSucceeded, NO_PASSWORD, APP_DAYS, newApiKey } from '../../../core/auth.js';
 import { metar, simbriefOfp, simbriefDispatchUrl, syncPilot, discordPilot } from '../../../core/external.js';
 import { logError } from '../../../core/errors.js';
 import { parseReport, saveReport } from '../../../core/pireps.js';
@@ -62,22 +62,25 @@ const profileSection = (user, typed = null, error = '') => {
 ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
 <form method="post" action="/profile" class="stack">
 <label>Name <input name="name" value="${v.name}" required maxlength="60"></label>
-<label>Email <span class="muted">(changing it means confirming the new one with a code)</span>
+<label>Email <span class="muted">(changing it means confirming the new one with a code${user.totp_secret ? '; open account settings first, for your 2FA code' : ''})</span>
  <input name="email" type="email" value="${v.email}" required autocomplete="email"></label>
 ${user.pass === NO_PASSWORD ? '' : html`<label>Current password <span class="muted">(only needed to change your email)</span>
  <input name="current_password" type="password" autocomplete="current-password"></label>`}
 <label>VATSIM CID <input name="vatsim" value="${v.vatsim}" inputmode="numeric" pattern="\\d*"></label>
 <label>IVAO VID <input name="ivao" value="${v.ivao}" inputmode="numeric" pattern="\\d*"></label>
 <label>SimBrief username <input name="simbrief" value="${v.simbrief}" maxlength="40"></label>
-<button>Save</button></form>
+<button>Save</button></form></section>`;
+};
+
+// In account settings: a linked account is a way to log in, so linking one needs the password first (GET /auth/<provider>).
+const linkedSection = (user) => (DISCORD.clientId || GOOGLE.clientId ? html`<section class="card"><h2>Discord and Google</h2>
 ${DISCORD.clientId ? html`<h3>Discord</h3>${user.discord_id
     ? html`<p>Linked. Our bot gives you the Pilot role, your rank's role and any staff roles that match your account here.</p>
 ${postButton('/auth/discord/unlink', {}, 'Unlink Discord', 'alt')}`
     : html`<p>${oauthButton('discord', 'Link Discord')}</p>`}` : ''}
 ${GOOGLE.clientId ? html`<h3>Google</h3>${user.google_id
     ? html`<p>Linked. You can log in with Google.</p>${postButton('/auth/google/unlink', {}, 'Unlink Google', 'alt')}`
-    : html`<p>${oauthButton('google', 'Link Google')}</p>`}` : ''}</section>`;
-};
+    : html`<p>${oauthButton('google', 'Link Google')}</p>`}` : ''}</section>` : '');
 
 // Every vQFA ACARS app logged in to this account (auth.js app_logins). id = the stored sha256, not the app's token.
 const appsSection = async (user) => {
@@ -113,9 +116,10 @@ ${await isStaff(user) ? html`<p class="muted">Staff accounts must keep 2FA on.</
 <p><a class="btn" href="/2fa/setup">Turn on 2FA</a></p>`}</section>`;
 
 // Unlinking the only way to log in would lock the pilot out (accounts made with Discord/Google have no password).
-async function unlink(user, column) {
-  if (await loginWays(user) < 2) bad('This is your only way to log in, so it cannot be unlinked.');
-  await q(`UPDATE users SET ${column} = NULL WHERE id = ?`).run(user.id);
+async function unlink(req, user, column) {
+  if (!await isUnlocked(req)) bad('Open account settings and enter your password first.');
+  await removeLoginWay(user.id, 'This is your only way to log in, so it cannot be unlinked.',
+    async (tx) => await tx(`UPDATE users SET ${column} = NULL WHERE id = ?`).run(user.id));
 }
 
 // The dashboard. `shown` is what a save that failed had typed, and why it failed (POST /profile and POST /claim).
@@ -154,7 +158,7 @@ ${messages.length ? html`<section class="card"><h2>Messages from your flights</h
 <p class="muted">Messages you sent from ${VA_NAME} ACARS during a flight. Staff reply here and in the app.</p>
 <ul class="list">${messages.map((m) => html`<li><b>${m.label}</b> · ${m.dep} → ${m.arr} · ${when(m.created)}${m.pirep_id ? html` · PIREP #${m.pirep_id}` : html` · ${m.closed ? 'flight not filed' : 'not filed yet'}`}
 <br>${m.body}<br>${m.staff_reply ? html`<span><b>Staff:</b> ${m.staff_reply}</span>` : html`<span class="muted">Waiting for staff</span>`}</li>`)}</ul></section>` : ''}
-<section class="card"><h2>Account settings</h2><p>Passkeys, two-factor login, your API key, your data and deleting your account are in <a href="/account">account settings</a>. You'll be asked for your password (and 2FA code) first.</p></section>`);
+<section class="card"><h2>Account settings</h2><p>Passkeys, two-factor login, linking Discord or Google, your API key, your data and deleting your account are in <a href="/account">account settings</a>. You'll be asked for your password (and 2FA code) first.</p></section>`);
 }
 
 // Saves the profile form. A problem throws a 400 with a message for the pilot, and then nothing has been changed:
@@ -175,11 +179,13 @@ async function saveProfile(req, user, f) {
       if (!(await checkPassword(String(f.current_password || '').slice(0, 257), user.pass))) bad('To change your email, enter your current password.');
       await loginSucceeded(user.email);
     }
+    if (user.totp_secret && !await isUnlocked(req)) bad('To change your email, open account settings first (it asks for your 2FA code), then change it here within 10 minutes.');
     if (await q('SELECT 1 FROM users WHERE email = ? AND id != ?').get(email, user.id)) bad(EMAIL_TAKEN);
   }
   await q('UPDATE users SET name = ?, vatsim = ?, ivao = ?, simbrief = ? WHERE id = ?').run(name, vatsim, ivao, simbrief, user.id);
   // A new email must be confirmed before the pilot can carry on (the login goes back to the "confirm your email" step).
-  if (email !== user.email) await sqlSafe(async () => await q('UPDATE users SET email = ?, email_verified = NULL, email_code = NULL WHERE id = ?').run(email, user.id), EMAIL_TAKEN);
+  // A reset link sent to the old address ends here: opening one confirms the address (POST /reset).
+  if (email !== user.email) await sqlSafe(async () => await q('UPDATE users SET email = ?, email_verified = NULL, email_code = NULL, reset_token = NULL WHERE id = ?').run(email, user.id), EMAIL_TAKEN);
   await syncPilot(user.id); // new nickname; an unconfirmed new email loses the role until confirmed
 }
 
@@ -272,14 +278,14 @@ ${board('Hours, all time', boards[2])}${board('Points, all time', boards[3])}`);
   },
 
   'POST /auth/discord/unlink': async (req, res, user) => {
-    await unlink(user, 'discord_id');
+    await unlink(req, user, 'discord_id');
     discordPilot(user.discord_id, null).catch(async (e) => await logError(e, 'Discord pilot role', user.id));
     await q('UPDATE users SET discord_perms = NULL, discord_roles = NULL, rank_id = NULL WHERE id = ?').run(user.id); // rank_id: a newly linked account gets its rank role
     redirect(res, '/dashboard');
   },
 
   'POST /auth/google/unlink': async (req, res, user) => {
-    await unlink(user, 'google_id');
+    await unlink(req, user, 'google_id');
     redirect(res, '/dashboard');
   },
 
@@ -329,6 +335,7 @@ ${board('Hours, all time', boards[2])}${board('Points, all time', boards[3])}`);
 // The account-settings cards that need the password (and 2FA code) first: see GET /account in members/profile.js.
 export const sensitiveSections = async (user) => html`${await twoFactorSection(user)}
 ${await passkeySection(user)}
+${linkedSection(user)}
 <section class="card"><h2>ACARS API key</h2><p>${VA_NAME} ACARS logs in by itself with "Log in", so it doesn't need this. It's for other clients. Keep it secret: it files flights as you.</p>
 <p class="muted">Your key is stored scrambled, so it can't be shown again after it's made. Lost it, or think someone has seen it?
 Generate a new one: the old key stops working straight away.</p>

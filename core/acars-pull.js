@@ -3,7 +3,7 @@
 // The same checks as the key upload (api/release.js): a Windows program of a sensible size, never an older version, and
 // version.txt is written last, so apps never see a version whose installer isn't ready.
 import { VA_NAME } from './brand.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,7 +55,7 @@ export async function pullFromGitHub(fetchImpl = fetch, setup = fileURLToPath(AC
   const sha256 = createHash('sha256').update(buf).digest('hex');
 
   mkdirSync(dir, { recursive: true });
-  const part = `${setup}.upload`;
+  const part = `${setup}.${randomBytes(6).toString('hex')}.upload`;
   try {
     writeFileSync(part, buf);
     renameSync(part, setup); // the download switches to the new installer in one step

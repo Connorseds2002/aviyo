@@ -36,15 +36,24 @@ test('Discord/Google: an unconfirmed account with the same email is wiped before
   const { accountForProfile } = await import('../web/pages/public/auth.js');
   const { q } = await import('../core/db.js');
   // someone registered the victim's email first, with their own password, Discord link, 2FA and ACARS key
-  await q(`INSERT INTO users (email, name, pass, apikey, created, discord_id, totp_secret)
-     VALUES ('victim@gmail.com', 'Squatter', 'salt:hash', 'oldkey', 1, 'attacker-discord', 'SECRET')`).run();
+  await q(`INSERT INTO users (id, email, name, pass, apikey, created, discord_id, totp_secret)
+     VALUES (500, 'victim@gmail.com', 'Squatter', 'salt:hash', 'oldkey', 1, 'attacker-discord', 'SECRET')`).run();
+  await q(`INSERT INTO passkeys (id, user_id, public_key, alg, name, created) SELECT 'old-passkey', id, 'x', -7, 'Old', 1 FROM users WHERE email = 'victim@gmail.com'`).run();
   const account = await accountForProfile('google_id', { id: 'g-1', email: 'victim@gmail.com' });
   assert.equal(account.google_id, 'g-1');
   assert.ok(account.email_verified, 'Google confirmed the email');
-  assert.deepEqual([account.pass, account.discord_id, account.totp_secret], ['none', null, null], 'every way the squatter had in is gone');
+  assert.deepEqual([account.pass, account.discord_id], ['none', null], 'every way the squatter had in is gone');
+  assert.equal(account.totp_secret, 'SECRET', 'an email alone never turns 2FA off');
   assert.notEqual(account.apikey, 'oldkey');
+  assert.equal((await q("SELECT COUNT(*) n FROM passkeys WHERE user_id = ?").get(account.id)).n, 0, 'their passkey too');
   assert.equal((await accountForProfile('google_id', { id: 'g-1', email: null })).id, account.id, 'next time: found by Google id');
   assert.equal(await accountForProfile('discord_id', { id: 'd-unknown', email: null }), null, 'unknown Discord account: new pilot');
+  assert.equal(await accountForProfile('google_id', { id: 'g-2', email: 'victim@gmáil.com' }), null, 'not a plain email address');
+  // staff waiting to confirm a new address keep their passkey, their second factor
+  await q("INSERT INTO users (email, name, pass, apikey, created, perms) VALUES ('moving@x.io', 'Staff', 'salt:hash', 'key-m', 1, 'users')").run();
+  await q("INSERT INTO passkeys (id, user_id, public_key, alg, name, created) SELECT 'staff-passkey', id, 'x', -7, 'Phone', 1 FROM users WHERE email = 'moving@x.io'").run();
+  const moving = await accountForProfile('google_id', { id: 'g-3', email: 'moving@x.io' });
+  assert.equal((await q('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(moving.id)).n, 1);
 });
 
 test('external: one shared fetch, last good value when down, small OFP', async () => {
@@ -813,4 +822,32 @@ test('SimBrief route path: origin, waypoints, destination; bad or missing points
   assert.deepEqual(routePath(o), [[-33.9, 151.2], [-35, 149], [-37.7, 144.8]]);
   assert.deepEqual(routePath({ ...o, navlog: { fix: { pos_lat: '-35', pos_long: '149' } } }).length, 3, 'one waypoint comes as an object, not a list');
   assert.deepEqual(routePath({}), [], 'no plan data: no path');
+});
+
+test('network limits: IPv4 counts by address, IPv6 by its /64', async () => {
+  const { networkOf } = await import('../core/auth.js');
+  assert.equal(networkOf('203.0.113.9'), '203.0.113.9');
+  assert.equal(networkOf('::ffff:203.0.113.9'), '203.0.113.9', 'IPv4 written as IPv6 is still that one visitor');
+  for (const same of ['2001:db8:1:2::1', '2001:0db8:0001:0002:ffff:ffff:ffff:ffff', '2001:DB8:1:2:3::', '2001:db8:1:2:a:b:c:d%eth0']) {
+    assert.equal(networkOf(same), '2001:db8:1:2::/64', same);
+  }
+  assert.notEqual(networkOf('2001:db8:1:3::1'), networkOf('2001:db8:1:2::1'));
+  assert.equal(networkOf('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(networkOf('::1'), '0:0:0:0::/64');
+  assert.equal(networkOf('::2:3:4:5:6:7:8'), '0:2:3:4::/64');
+  assert.equal(networkOf('2001:db8:1::4:5:6:7'), '2001:db8:1:0::/64');
+  assert.equal(networkOf('x'.repeat(500)).length, 64);
+});
+
+test('database: one statement per query, objects are only ever text, and long throttle keys fit', async () => {
+  const { q } = await import('../core/db.js');
+  const { reserveTry, loginSucceeded } = await import('../core/auth.js');
+  await assert.rejects(q('SELECT 1; SELECT 2').all());
+  assert.equal((await q('SELECT 1 AS found FROM users WHERE email = ?').get({ email: 1 })), undefined);
+  const key = `code:${'a'.repeat(254)}`;
+  assert.equal(await reserveTry(key, 1), true);
+  assert.equal(await reserveTry(key, 1), false);
+  await loginSucceeded(key);
+  assert.equal(await reserveTry(key, 1), true);
+  await loginSucceeded(key);
 });

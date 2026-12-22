@@ -6,7 +6,7 @@ import { VA_NAME } from '../../../core/brand.js';
 import { randomInt } from 'node:crypto';
 import { q } from '../../../core/db.js';
 import { html, bad, isEmail, redirect, sqlSafe, EMAIL_TAKEN } from '../../../core/lib.js';
-import { webLogin, sessionId, reserveTry, loginSucceeded, isStaff, sha256, isUnlocked } from '../../../core/auth.js';
+import { webLogin, sessionId, reserveTry, loginSucceeded, isStaff, sha256, isUnlocked, takeCode } from '../../../core/auth.js';
 import { newSecret, isSecret, checkCode, appLink } from '../../../core/totp.js';
 import { sendMail } from '../../../core/mail.js';
 import { logError } from '../../../core/errors.js';
@@ -68,10 +68,18 @@ ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
 ${forced ? html`<form method="post" action="/logout"><button class="link">Cancel and log out</button></form>` : html`<p><a href="/dashboard">Back</a></p>`}
 </section><script src="/qrcode.js"></script>`); // web/assets/site.js draws the QR code from #qr's data-link
 
+// Staff who already have a passkey log in with it: their password alone must not be enough to set up a new second factor.
+const usePasskeyPage = async () => await layout('Use your passkey', null, html`<section class="card narrow"><h1>Use your passkey</h1>
+<p>Staff accounts need two-factor login, and yours has a passkey.</p>
+<p>Log out, then choose <b>Log in with a passkey</b>.</p>
+<form method="post" action="/logout"><button>Log out</button></form>
+<p class="muted">Lost your passkey? Ask an admin to turn off 2FA on your account.</p></section>`);
+
 // Staff must use 2FA, so it's forced at setup and can't be turned off by them.
 async function setupUser(req, res) {
   const login = await webLogin(req);
   if (!login) return redirect(res, '/login');
+  if (login.step === '2fa-setup' && await q('SELECT 1 FROM passkeys WHERE user_id = ?').get(login.user.id)) return { passkey: true };
   if (login.step === '2fa-setup' || (!login.step && !login.user.totp_secret)) return { user: login.user, forced: !!login.step };
   return redirect(res, login.step ? '/verify' : '/dashboard');
 }
@@ -104,15 +112,14 @@ export default {
       if (!codeLive(u) || hash(u.email, code) !== u.email_code) {
         return await emailPage(u, codeLive(u) ? 'That code is wrong.' : 'That code has expired. Send a new one.');
       }
-      await q('UPDATE users SET email_verified = ?, email_code = NULL WHERE id = ?').run(Date.now(), u.id);
+      // Only while this code is still the live one: an email change sent at the same moment clears it.
+      if (!(await q('UPDATE users SET email_verified = ?, email_code = NULL WHERE id = ? AND email_code = ?').run(Date.now(), u.id, u.email_code)).changes) {
+        return await emailPage(u, 'That code has expired. Send a new one.');
+      }
       await syncPilot(u.id); // a pilot who joined with Discord gets the Pilot role now
       await welcome(u.id); // first confirmation only: the welcome email with their pilot ID
     } else {
-      const step = checkCode(u.totp_secret, f.code, u.totp_last);
-      if (step === null) {
-        return await appPage('That code is wrong or already used. Wait for the next one.');
-      }
-      await q('UPDATE users SET totp_last = ? WHERE id = ?').run(step, u.id);
+      if (!await takeCode(u, f.code)) return await appPage('That code is wrong or already used. Wait for the next one.');
       await q('UPDATE sessions SET totp_ok = 1 WHERE token = ?').run(sessionId(req));
     }
     await loginSucceeded(codeKey(u));
@@ -135,7 +142,7 @@ export default {
     // Only for typos right after joining: otherwise a stolen password would be enough to swap in the thief's email.
     if (!newAccount(u)) return await emailPage(u, 'To change the email on an older account, contact staff.');
     if (u.email_code_sent > Date.now() - 60e3) return await emailPage(u, 'Please wait a minute before changing the email.'); // no email flooding
-    await sqlSafe(async () => await q('UPDATE users SET email = ?, email_code = NULL WHERE id = ?').run(email, u.id), EMAIL_TAKEN);
+    await sqlSafe(async () => await q('UPDATE users SET email = ?, email_code = NULL, reset_token = NULL WHERE id = ?').run(email, u.id), EMAIL_TAKEN);
     redirect(res, '/verify'); // sends a code to the new address
   },
 
@@ -143,12 +150,14 @@ export default {
   // factor and lock the pilot out. Staff who must set it up before anything else (s.forced) have no other way in, so they skip it.
   'GET /2fa/setup': async (req, res) => {
     const s = await setupUser(req, res);
+    if (s?.passkey) return await usePasskeyPage();
     if (s?.user && !s.forced && !await isUnlocked(req)) return redirect(res, '/account');
     if (s?.user) return await setupPage(s.user, newSecret(), s.forced);
   },
 
   'POST /2fa/setup': async (req, res, user, f) => {
     const s = await setupUser(req, res);
+    if (s?.passkey) return await usePasskeyPage();
     if (!s?.user) return;
     if (!s.forced && !await isUnlocked(req)) return redirect(res, '/account');
     const secret = String(f.secret || '');
@@ -168,8 +177,7 @@ export default {
     if (!user.totp_secret) return redirect(res, '/dashboard');
     if (await isStaff(user)) bad('Staff accounts must keep 2FA on.');
     if (!await reserveTry(codeKey(user))) bad(LOCKED);
-    const step = checkCode(user.totp_secret, f.code, user.totp_last);
-    if (step === null) bad('That code is wrong or already used.');
+    if (!await takeCode(user, f.code)) bad('That code is wrong or already used.');
     await loginSucceeded(codeKey(user));
     await q('UPDATE users SET totp_secret = NULL, totp_last = NULL WHERE id = ?').run(user.id);
     redirect(res, '/dashboard');
