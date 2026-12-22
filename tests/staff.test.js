@@ -107,6 +107,12 @@ test('staff hierarchy: positions by level on /staff for members; CEO and DCEO ro
   assert.equal((await form('/admin/staff/department', { name: 'Training', discord_role_id: '111111111111111111' }, admin)).status, 400, 'not the Pilot role: every pilot would join');
   assert.equal((await form('/admin/ranks', { name: 'Role Test Rank', min_hours: '99999', min_points: '0', discord_role_id: '333333333333333333' }, admin)).status, 303);
   assert.equal((await form('/admin/staff/department', { name: 'Training', discord_role_id: '333333333333333333' }, admin)).status, 400, "not a rank's role");
+  // Harry has the "users" permission: they edit ranks, but only the owner picks the Discord role
+  const rank = { id: /Role Test Rank[^]*?edit=(\d+)/.exec(await page('/admin/ranks', staff))[1], name: 'Role Test Rank', min_hours: '88888', min_points: '0' };
+  assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '555555555555555555' }, staff)).status, 400);
+  assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '' }, staff)).status, 400);
+  assert.equal((await form('/admin/ranks', { name: 'Mine', min_hours: '0', discord_role_id: '555555555555555555' }, staff)).status, 400);
+  assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '333333333333333333' }, staff)).status, 303, 'the rest they can change');
   assert.equal((await form('/admin/ranks', { name: 'Second Role Rank', min_hours: '99999', min_points: '0', discord_role_id: '333333333333333333' }, admin)).status, 400, 'one role per rank: another rank already has it');
   assert.equal((await form('/admin/staff/department', { name: 'Training', sort: 5 }, admin)).status, 303);
   assert.match(await page('/admin/staff', admin), /<td>Training<\/td>/);

@@ -6,7 +6,7 @@ import { byFlight } from '../../../core/natural.js';
 import { q } from '../../../core/db.js';
 import { html, bad, icao, httpUrl, when, num } from '../../../core/lib.js';
 import { permsOf } from '../../../core/auth.js';
-import { isExec } from '../../../core/staff.js';
+import { isExec, isOwner } from '../../../core/staff.js';
 import { firCentre } from '../../../core/fir.js';
 import { clearRankCache } from '../../../core/data.js';
 import { removeRankRole } from '../../../core/external.js';
@@ -213,7 +213,10 @@ It splits some regions differently from ICAO (Australia is in sectors, not YBBB 
     // A rank's role is given and taken away by the rank sync, so it must not be a department's role (staff.js reads those
     // for staff membership): syncing it would take a department, and its permissions, away from staff.
     // One role per rank: two ranks sharing a role would take it off each other in the rank sync (Codex review).
-    resolve: async (row, id) => {
+    resolve: async (row, id, user) => {
+      // The bot gives this role to pilots: owner only, as in Staff structure, so nobody hands out a Discord role they choose.
+      const old = id ? await q('SELECT discord_role_id FROM ranks WHERE id = ?').get(id) : null;
+      if (!isOwner(user) && row.discord_role_id !== (old?.discord_role_id ?? null)) bad("Only the owner sets a rank's Discord role.");
       if (row.discord_role_id && await q('SELECT 1 FROM departments WHERE discord_role_id = ? UNION SELECT 1 FROM staff_positions WHERE discord_role_id = ?').get(row.discord_role_id, row.discord_role_id)) {
         bad('That Discord role belongs to a staff department or position. Use a role only for this rank.');
       }

@@ -115,7 +115,7 @@ ${postButton(`/admin/${key}/delete`, { id: row.id }, 'Delete', 'small danger', '
     let values = t.fields.map((fld) => fld.check(f[fld.name]));
     const id = toId(f.id);
     if (t.resolve) { // a section that fills in or checks values that need a lookup (Airspaces: the FIR's centre); id: the row being edited
-      const row = await t.resolve(Object.fromEntries(columns.map((c, i) => [c, values[i]])), id);
+      const row = await t.resolve(Object.fromEntries(columns.map((c, i) => [c, values[i]])), id, user);
       values = columns.map((c) => row[c]);
     }
     if (id && t.beforeSave) await t.beforeSave(id, Object.fromEntries(columns.map((c, i) => [c, values[i]]))); // e.g. take a rank's Discord role off its pilots first
