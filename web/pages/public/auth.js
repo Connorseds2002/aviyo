@@ -2,10 +2,10 @@
 // After any of these the login is only half done until the email is confirmed and any 2FA code entered (see verify.js).
 import { VA_NAME } from '../../../core/brand.js';
 import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
-import { q } from '../../../core/db.js';
+import { q, transaction } from '../../../core/db.js';
 import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX } from '../../../core/lib.js';
 import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
-  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins } from '../../../core/auth.js';
+  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
 import { layout, authForm, agreeBox } from '../../views.js';
@@ -99,15 +99,18 @@ export async function accountForProfile(column, p) {
   // Google confirmed they own this email, so link it to the account with that email.
   const account = await q('SELECT * FROM users WHERE email = ?').get(p.email);
   if (!account) return null;
-  if (!account.email_verified) {
-    // Never confirmed: someone else may have registered this email first. Shut every way back in they could have.
-    await q(`UPDATE users SET pass = ?, email_verified = ?, discord_id = NULL, discord_perms = NULL, discord_roles = NULL, rank_id = NULL, totp_secret = NULL, totp_last = NULL, apikey = ? WHERE id = ?`)
-      .run(NO_PASSWORD, Date.now(), sha256(randomToken()), account.id);
-    await q('DELETE FROM sessions WHERE user_id = ?').run(account.id);
-    await endAppLogins(account.id);
-  }
-  await q(`UPDATE users SET ${column} = ? WHERE id = ?`).run(p.id, account.id);
-  return await q('SELECT * FROM users WHERE id = ?').get(account.id);
+  const mine = await transaction(async (tx) => {
+    // Locked and read again: it must still have this email when it's linked.
+    const now = await tx('SELECT email, email_verified FROM users WHERE id = ? FOR UPDATE').get(account.id);
+    if (now?.email !== account.email) return false;
+    if (!now.email_verified) { // someone else may have registered this email first
+      await closeOldWays(tx, account.id);
+      await tx('UPDATE users SET pass = ?, email_verified = ?, totp_secret = NULL, totp_last = NULL WHERE id = ?').run(NO_PASSWORD, Date.now(), account.id);
+    }
+    await tx(`UPDATE users SET ${column} = ? WHERE id = ?`).run(p.id, account.id);
+    return true;
+  });
+  return mine ? await q('SELECT * FROM users WHERE id = ?').get(account.id) : null;
 }
 
 const oauthRoutes = {};
@@ -224,8 +227,13 @@ export default {
     if (!pass) return await resetPage(token, tooWeak);
     // Opening the emailed link also proves they own the email. 2FA (if on) is still asked at login.
     // Only while the link is still live: used once, and not after an email change sent at the same moment.
-    if (!(await q('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
-      .run(pass, Date.now(), account.id, account.reset_token)).changes) return await resetPage('', used);
+    const saved = await transaction(async (tx) => {
+      if (!(await tx('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
+        .run(pass, Date.now(), account.id, account.reset_token)).changes) return false;
+      if (!account.email_verified) await closeOldWays(tx, account.id);
+      return true;
+    });
+    if (!saved) return await resetPage('', used);
     await welcome(account.id); // the reset link confirmed the email: their welcome, if they never had it
     await q('DELETE FROM sessions WHERE user_id = ?').run(account.id); // log out everywhere, in case the old password leaked
     await endAppLogins(account.id); // the ACARS apps too

@@ -38,11 +38,13 @@ test('Discord/Google: an unconfirmed account with the same email is wiped before
   // someone registered the victim's email first, with their own password, Discord link, 2FA and ACARS key
   await q(`INSERT INTO users (email, name, pass, apikey, created, discord_id, totp_secret)
      VALUES ('victim@gmail.com', 'Squatter', 'salt:hash', 'oldkey', 1, 'attacker-discord', 'SECRET')`).run();
+  await q(`INSERT INTO passkeys (id, user_id, public_key, alg, name, created) SELECT 'old-passkey', id, 'x', -7, 'Old', 1 FROM users WHERE email = 'victim@gmail.com'`).run();
   const account = await accountForProfile('google_id', { id: 'g-1', email: 'victim@gmail.com' });
   assert.equal(account.google_id, 'g-1');
   assert.ok(account.email_verified, 'Google confirmed the email');
   assert.deepEqual([account.pass, account.discord_id, account.totp_secret], ['none', null, null], 'every way the squatter had in is gone');
   assert.notEqual(account.apikey, 'oldkey');
+  assert.equal((await q("SELECT COUNT(*) n FROM passkeys WHERE user_id = ?").get(account.id)).n, 0, 'their passkey too');
   assert.equal((await accountForProfile('google_id', { id: 'g-1', email: null })).id, account.id, 'next time: found by Google id');
   assert.equal(await accountForProfile('discord_id', { id: 'd-unknown', email: null }), null, 'unknown Discord account: new pilot');
 });
