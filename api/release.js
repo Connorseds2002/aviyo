@@ -2,7 +2,7 @@
 // It sends "Authorization: Bearer <ACARS_RELEASE_KEY>" and the installer as the body: POST /api/release/acars?version=1.2.0&sha256=<hex>.
 // Without ACARS_RELEASE_KEY set, this answers 404 as if it didn't exist.
 // The installer goes in first and version.txt last, so the version check never advertises a version whose download isn't ready.
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createWriteStream, renameSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
@@ -46,8 +46,8 @@ export default {
     const live = acarsVersion();
     if (live && compareVersions(version, live) < 0) throw new HttpError(409, `Version ${live} is already published; ${version} is older`);
 
-    const setup = fileURLToPath(ACARS_SETUP), dir = dirname(setup), part = `${setup}.upload`;
-    mkdirSync(dir, { recursive: true });
+    const setup = fileURLToPath(ACARS_SETUP), dir = dirname(setup), part = `${setup}.${randomBytes(6).toString('hex')}.upload`;
+    mkdirSync(dir, { recursive: true }); // `part` has its own name each time: two uploads at once must not write into one checked file
     try {
       const got = await receive(req, part);
       if (got.sha256 !== sha256) bad('The upload doesn\'t match its sha256: it was cut off or changed on the way');
