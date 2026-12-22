@@ -11,6 +11,6 @@
     "test:acars": "npm --prefix acars test"
   },
   "dependencies": {
-    "mysql2": "^3.26.6"
+    "mysql2": "^3.27.0"
   }
 }
