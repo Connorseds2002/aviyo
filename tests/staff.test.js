@@ -112,6 +112,7 @@ test('staff hierarchy: positions by level on /staff for members; CEO and DCEO ro
   assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '555555555555555555' }, staff)).status, 400);
   assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '' }, staff)).status, 400);
   assert.equal((await form('/admin/ranks', { name: 'Mine', min_hours: '0', discord_role_id: '555555555555555555' }, staff)).status, 400);
+  assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '333333333333333333', honorary: '1' }, staff)).status, 400, 'honorary decides who gets the role');
   assert.equal((await form('/admin/ranks', { ...rank, discord_role_id: '333333333333333333' }, staff)).status, 303, 'the rest they can change');
   assert.equal((await form('/admin/ranks', { name: 'Second Role Rank', min_hours: '99999', min_points: '0', discord_role_id: '333333333333333333' }, admin)).status, 400, 'one role per rank: another rank already has it');
   assert.equal((await form('/admin/staff/department', { name: 'Training', sort: 5 }, admin)).status, 303);
