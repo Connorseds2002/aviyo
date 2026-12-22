@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import { dbFor, useServer } from './helpers.js';
 import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, base, dbName, form, jpost, get, page, sid, register, mailed, unlock, setup2fa } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
+const { ready, base, dbName, form, jpost, get, page, sid, register, mailed, unlock, setup2fa, api, apiKey } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
 const db = dbFor(dbName);
 let admin;
 before(async () => { await ready; admin = await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
@@ -136,4 +136,12 @@ test('airport pages: weather only for airports we know', async () => {
   assert.equal((await get('/airport?icao=YSSY')).status, 200);
   assert.equal((await get('/airport?icao=YMML')).status, 200, 'an alternate is linked from the page, so it opens');
   assert.equal((await get('/airport?icao=ZZZZ')).status, 404);
+});
+
+test('live map: updates sent in a burst keep one point of the path', async () => {
+  const key = await apiKey(await register('Sender', 'sender@x.io'));
+  const send = (lat) => api('/api/acars/position', key, { callsign: 'QFA9', lat, lon: 151, alt: 3000, gs: 200, hdg: 90 });
+  const sent = await Promise.all(Array.from({ length: 20 }, (_, i) => send(-33 - i / 100)));
+  assert.ok(sent.every((r) => r.status === 200), 'the map itself always takes them');
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM track WHERE callsign = 'QFA9'").get()).n, 1);
 });

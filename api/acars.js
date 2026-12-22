@@ -1,6 +1,6 @@
 // API for the vQFA ACARS app. It logs in with the pilot's API key: "Authorization: Bearer <key>".
 import { VA_NAME } from '../core/brand.js';
-import { q } from '../core/db.js';
+import { q, transaction } from '../core/db.js';
 import { DISCORD, ACARS_MIN_VERSION, ACARS_URL, BASE_URL } from '../core/config.js';
 import { json, bad, icao, num, nmBetween, compareVersions, HttpError } from '../core/lib.js';
 import { onlineNetwork, ivaoAirportAtc, airportCoords, metar, taf, simbriefOfp, sendDiscordDm } from '../core/external.js';
@@ -14,6 +14,7 @@ import { endAppLogin } from '../core/auth.js';
 import { sendFlightMessage, attachFlightMessages, closeFlightMessages, pilotMessages } from '../core/flight-messages.js';
 
 const BRIEFING_MINUTES = 30;
+const TRACK_GAP = 5000; // ms between two kept points of a flight's path
 
 // What an app older than ACARS_MIN_VERSION may still do: finish a flight already under way (positions, filing it, aborting)
 // and sign out. Everything else (bookings, starting a flight, booking) asks the pilot to update first.
@@ -91,13 +92,17 @@ export default {
     const callsign = String(f.callsign || '').trim().toUpperCase();
     if (position.includes(null) || !/^[A-Z0-9]{2,10}$/.test(callsign)) bad('Need callsign, lat, lon, alt, gs, hdg');
     // 'briefed' stays while it's the same flight (same callsign and arrival, updated within the hour), else starts over.
-    await q(`INSERT INTO positions (user_id, callsign, lat, lon, alt, gs, hdg, dep, arr, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
-       ON DUPLICATE KEY UPDATE callsign = new.callsign, lat = new.lat, lon = new.lon, alt = new.alt,
-         gs = new.gs, hdg = new.hdg, dep = new.dep, arr = new.arr, updated = new.updated,
-         briefed = CASE WHEN positions.callsign = new.callsign AND positions.arr <=> new.arr
-                         AND positions.updated > new.updated - 3600000 THEN positions.briefed END`)
-      .run(user.id, callsign, ...position, icao(f.dep), icao(f.arr), Date.now());
-    await q('INSERT INTO track (user_id, callsign, lat, lon, at) VALUES (?, ?, ?, ?, ?)').run(user.id, callsign, position[0], position[1], Date.now()); // for the airspace rule
+    await transaction(async (tx) => { // the positions row stays locked until the end, so updates sent at once take turns
+      await tx(`INSERT INTO positions (user_id, callsign, lat, lon, alt, gs, hdg, dep, arr, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
+         ON DUPLICATE KEY UPDATE callsign = new.callsign, lat = new.lat, lon = new.lon, alt = new.alt,
+           gs = new.gs, hdg = new.hdg, dep = new.dep, arr = new.arr, updated = new.updated,
+           briefed = CASE WHEN positions.callsign = new.callsign AND positions.arr <=> new.arr
+                           AND positions.updated > new.updated - 3600000 THEN positions.briefed END`)
+        .run(user.id, callsign, ...position, icao(f.dep), icao(f.arr), Date.now());
+      // The path, for the airspace rule: a point every few seconds at most (the app sends one every 20 s), so it can't fill the database.
+      if (await tx('SELECT 1 FROM track WHERE user_id = ? AND at > ? LIMIT 1').get(user.id, Date.now() - TRACK_GAP)) return;
+      await tx('INSERT INTO track (user_id, callsign, lat, lon, at) VALUES (?, ?, ?, ?, ?)').run(user.id, callsign, position[0], position[1], Date.now());
+    });
     json(res, { ok: true });
     // Not awaited: the app's position update shouldn't wait for Discord, METARs or SimBrief.
     arrivalBriefing(user, { callsign, lat: position[0], lon: position[1], gs: position[3], dep: icao(f.dep), arr: icao(f.arr) })
