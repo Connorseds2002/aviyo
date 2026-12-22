@@ -47,6 +47,7 @@ test('Discord/Google: an unconfirmed account with the same email is wiped before
   assert.equal((await q("SELECT COUNT(*) n FROM passkeys WHERE user_id = ?").get(account.id)).n, 0, 'their passkey too');
   assert.equal((await accountForProfile('google_id', { id: 'g-1', email: null })).id, account.id, 'next time: found by Google id');
   assert.equal(await accountForProfile('discord_id', { id: 'd-unknown', email: null }), null, 'unknown Discord account: new pilot');
+  assert.equal(await accountForProfile('google_id', { id: 'g-2', email: 'victim@gmáil.com' }), null, 'not a plain email address');
 });
 
 test('external: one shared fetch, last good value when down, small OFP', async () => {

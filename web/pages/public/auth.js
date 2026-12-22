@@ -96,7 +96,8 @@ ${agreeBox}<button>Join ${VA_NAME}</button></form></section>`);
 // `column` is 'discord_id' or 'google_id'; `p.email` is set only when Google has confirmed the address.
 export async function accountForProfile(column, p) {
   const linked = await q(`SELECT * FROM users WHERE ${column} = ?`).get(p.id);
-  if (linked || !p.email) return linked ?? null;
+  // isEmail first, as everywhere else an email is looked up.
+  if (linked || !isEmail(p.email)) return linked ?? null;
   // Google confirmed they own this email, so link it to the account with that email.
   const account = await q('SELECT * FROM users WHERE email = ?').get(p.email);
   if (!account) return null;
