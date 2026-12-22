@@ -1,9 +1,7 @@
 # Aviyo Crew Centre
 
-**Setup:** this is the vQFA crew centre code running as Aviyo. Do "Running another airline" below first.
-
 Website, bookings, SimBrief, VATSIM/IVAO, METARs, live map, tours, events, Discord login and roles,
-staff admin panel, and the in-house vQFA ACARS app.
+staff admin panel, and the Aviyo ACARS app.
 The server needs Node 22.13+ and a MySQL 8 database. Data lives in MySQL; `npm install` fetches its one package, the driver `mysql2`.
 
 ```
@@ -15,11 +13,11 @@ npm test               # every server and website test in tests/ (the ACARS app 
 
 **The first account registered becomes admin.** Register yourself before you share the link.
 
-The privacy policy (`/privacy`) and terms (`/terms`) are in `web/pages/public/legal.js`. Set `CONTACT_EMAIL` and `LEGAL_COUNTRY` in `.env`. `CONTACT_EMAIL` fills the footer's Contact link and the policy's contact line; without it the server warns at startup. `LEGAL_COUNTRY` (default Australia) names where the volunteers are based and whose law governs the terms. Update the pages whenever you add a new outside service or store new data.
+The privacy policy (`/privacy`) and terms (`/terms`) are in `web/pages/public/legal.js`. Set `CONTACT_EMAIL` and `LEGAL_COUNTRY` in `.env`. `CONTACT_EMAIL` fills the footer's Contact link and the policy's contact line; without it the server warns at startup. `LEGAL_COUNTRY` (the United States in `.env.example` and `docker-compose.yml`) names where the volunteers are based and whose law governs the terms. Update the pages whenever you add a new outside service or store new data.
 After a significant change, run `UPDATE users SET terms_accepted = NULL` so every pilot is asked to agree again on their dashboard.
 
-Local MySQL for development: `docker run -d --name vqfa-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=<password> -e MYSQL_DATABASE=vqfa -e MYSQL_USER=vqfa -e MYSQL_PASSWORD=<password> mysql:8.4`,
-then set `DB_PASSWORD=<password>` in `.env` for the site. The tests need the root account to create their throwaway databases, so run them with
+Local MySQL for development: `docker run -d --name aviyo-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=<password> -e MYSQL_DATABASE=aviyo -e MYSQL_USER=aviyo -e MYSQL_PASSWORD=<password> mysql:8.4`,
+then set `DB_NAME=aviyo`, `DB_USER=aviyo` and `DB_PASSWORD=<password>` in `.env` for the site. The tests need the root account to create their throwaway databases, so run them with
 `DB_USER=root DB_PASSWORD=<password> npm test`; they never touch the site's own database.
 
 ## Where things are
@@ -28,7 +26,7 @@ The code is in four folders: the app, the API, the website, and the code the API
 
 | Path | What's in it |
 |---|---|
-| `acars/` | **The app**: the vQFA ACARS desktop app (its own package, built on Windows) |
+| `acars/` | **The app**: the Aviyo ACARS desktop app (its own package, built on Windows) |
 | `api/` | **The API**: JSON under `/api/` for the ACARS app (`acars.js`, `connect.js` for logging the app in), the Discord bot (`bot.js`), the GitHub release upload (`release.js`), the booking globe (`booking.js`), passkeys (`passkeys.js`), the public lists and live map (`public.js`); the installer download (`downloads.js`). `index.js` lists them |
 | `web/` | **The website (front end)**. `index.js` lists every page and the files browsers load |
 | `web/pages/public/` | Pages for visitors who are not logged in: home, map, routes, tours, events, joining, logging in, privacy, terms |
@@ -47,30 +45,23 @@ The code is in four folders: the app, the API, the website, and the code the API
 | `core/messages.js` | Discord messages: staff alerts, landing posts, arrival briefings. Discord markdown in their text is escaped |
 | `server.js` | Starts the server that runs the API and the website; decides which pages need a login |
 | `tests/` | Tests run by `npm test`, against a MySQL server. `helpers.js` is the shared setup |
-| `scripts/migrate-sqlite.mjs` | One-time copy of an old SQLite database into MySQL (see Docker, below) |
 | `Dockerfile`, `docker-compose.yml`, `docker/` | Running the website and the API as two Docker containers, with Portainer or plain Docker (see below) |
 
-## Running another airline
+## Aviyo's settings
 
-The same code runs other airlines, each as its own copy with its own database, pilots and app. Nothing is shared with vQFA.
-For example, Aviyo:
-
-1. **Settings.** In the new copy's `.env` (or Portainer stack) set `VA_NAME=Aviyo`, plus its own `CALLSIGN_PREFIX`, `HUBS`, `BASE_URL`, `API_URL`,
-   `SUPPORT_URL`, `CONTACT_EMAIL`, `LEGAL_COUNTRY`, `MAIL_FROM`, `DISCORD_*` and passwords. Never reuse vQFA's keys or database.
-2. **On the same server as vQFA**, also set `STACK_NAME=aviyo` and different `HOST_PORT` and `API_HOST_PORT`, and give the stack its own name
-   (Portainer's stack name, or `docker compose -p aviyo up -d`). With vQFA's stack name it would replace vQFA's containers.
-3. **Pictures** (optional) go in `web/assets/aviyo/` (the name in lower case, spaces as hyphens): `logo-tail.png` (256x256), `logo-wordmark.png` (530x79),
-   `email-logo.png` (320x105), `og.png` (1200x630) and `icon.ico`. Without one, the name shows as text; vQFA's logo is never used.
-4. **The app.** Build it with `VA_NAME=Aviyo` and `AVIYO_URL` set to Aviyo's address (`cd acars && npm run build`), and put `aviyo-acars-setup.exe` and
-   `version.txt` in its `ACARS_DIR`. It installs beside vQFA ACARS. To build on GitHub, use a separate repository with the Actions variables
-   `VA_NAME` and `AVIYO_URL`, and set `ACARS_GITHUB_REPO` to it. Without `AVIYO_URL` it is a test build, released as a pre-release that the site never offers to pilots.
-
-This copy's colours are Aviyo's logo blue, #0033bd (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`).
+1. **Settings.** `.env.example` and `docker-compose.yml` already have Aviyo's name (`VA_NAME`), callsign (AVY), hubs and country; `docker-compose.yml` also has the Discord server and invite.
+   Still to fill in: `BASE_URL`, `API_URL`, `CONTACT_EMAIL`, `MAIL_FROM`, the email relay, the Discord login and bot keys, and the database passwords.
+2. **Pictures** are in `web/assets/aviyo/`: `logo-tail.png` (256x256), `logo-wordmark.png` (530x79), `email-logo.png` (320x105), `og.png` (1200x630)
+   and `icon.ico`. If one is missing, the name shows as text.
+3. **Colours.** Aviyo's logo blue is #0033bd (`web/assets/style.css`, `core/emails.js`, `acars/ui.html`).
+4. **The app** needs the site's address, `AVIYO_URL`: in `.env` for a build on your PC, or as an Actions variable for a build on GitHub.
+   Without it you get a test build, released as a pre-release that the site never offers to pilots.
+   Set `ACARS_GITHUB_REPO=Connorseds2002/aviyo` on the site to use Admin → Overview → "Update from GitHub".
 
 ## Running with Docker
 
 For a VPS or home server. The website and the API run as **two containers** from the same image (`SERVE=web` and `SERVE=api`),
-each at its own address: e.g. `https://crew.vqfa.co.uk` (BASE_URL) and `https://api.vqfa.co.uk` (API_URL). They share one MySQL database (its own `db` container). The `/data` volume keeps the daily SQL backups and the ACARS installer, so updating the image keeps everything.
+each at its own address: e.g. `https://crew.aviyo.example` (BASE_URL) and `https://api.aviyo.example` (API_URL). They share one MySQL database (its own `db` container). The `/data` volume keeps the daily SQL backups and the ACARS installer, so updating the image keeps everything.
 
 `docker-compose.yml` runs the image GitHub publishes and takes every setting from the environment, so the same file works in
 Portainer (with the stack's Environment variables) and with plain Docker (with a `.env` beside it):
@@ -89,31 +80,21 @@ app's version check and the installer download. Backups and clean-ups run in the
 **Switching an existing site to a separate API address.** Apps only learn the API's address when they are built:
 1. Set up the API address (DNS and your reverse proxy → the `api` container) and set `API_URL`. Check that `<API_URL>/api/acars-version` shows JSON.
 2. On GitHub, set the Actions variable `AVIYO_API_URL` to the same address, bump the version in `acars/package.json` and let the
-   ACARS build publish it. Apps from 1.1.0 find the new version through the website address and install it themselves.
+   ACARS build publish it. Apps find the new version through the website address and install it themselves.
 3. Set `ACARS_MIN_VERSION` to that version. Until then, an older app still talking to the website address is told
-   "The vQFA API has moved... Update vQFA ACARS" (only the version check and the download still answer there).
+   "The Aviyo API has moved... Update Aviyo ACARS" (only the version check and the download still answer there).
 4. Point the Discord bot at the API address too (its crew centre address setting).
 
 To update by hand: `docker compose pull && docker compose up -d`. To run your own build: `docker build -t ghcr.io/connorseds2002/aviyo:latest .` first.
 
-**Moving an existing SQLite site to MySQL (once).** A site that ran the earlier version keeps its data in `/data/vqfa.db` on the `vqfa-data` volume.
-After the new stack is up (`aviyo-acars-db` healthy, `aviyo-acars-web` running), copy it across with:
-```
-docker exec -it aviyo-acars-web node scripts/migrate-sqlite.mjs /data/vqfa.db --replace
-```
-In Portainer, run the same command from the `aviyo-acars-web` container's Console. It empties the MySQL database, copies every table, checks that the row counts match, and fails if they don't.
-Do it before anyone uses the new site: anything changed after the copy is not copied. Keep `vqfa.db` on the volume afterwards, and don't delete it until you've checked the site.
-
-- **Ready-made image.** [Docker image](.github/workflows/docker.yml) builds the image (for amd64 and arm64 servers) on every push to `main` and publishes it as
-  `ghcr.io/connorseds2002/aviyo:latest` (and `:sha-<commit>`; a `v1.2.3` tag also publishes `:1.2.3` and `:1.2`), which `docker-compose.yml` runs.
-  The package is private while the repository is: `docker login ghcr.io` with a GitHub token that can read packages, or make the package public
-  on GitHub (the repository's Packages → Package settings). Pull requests that change the Docker files only build the image, to check it.
-- **Portainer (automatic updates).** Add the stack from this repository (Repository, Compose path `docker-compose.yml`, the default).
-  Add the `.env.example` variables in the stack's Environment variables (or "Load variables from .env file"; `DB_PASSWORD` and `DB_ROOT_PASSWORD` are required), and
-  (while the repository is private) ghcr.io under Registries.
-  Turn on the stack's webhook with "Re-pull image", and save its URL on GitHub as the Actions secret `PORTAINER_WEBHOOK_URL`
-  (Settings → Secrets and variables → Actions). Every push to `main` then runs the tests, publishes the image and calls the webhook,
-  and Portainer restarts both containers on the new version. The data stays on the stack's `vqfa-mysql` (database) and `vqfa-data` (backups, installer) volumes.
+- **Ready-made image.** [Docker image](.github/workflows/docker.yml) builds the image (for amd64 and arm64 servers) when started by hand from the Actions tab, and publishes it from `main` as
+  `ghcr.io/connorseds2002/aviyo:latest` (and `:sha-<commit>`), which `docker-compose.yml` runs.
+  The image is public, so the server needs no login to download it. Pull requests that change the Docker files only build the image, to check it.
+- **Portainer.** Add the stack from this repository (Repository, Compose path `docker-compose.yml`, the default).
+  Add the `.env.example` variables in the stack's Environment variables (or "Load variables from .env file"; `DB_PASSWORD` and `DB_ROOT_PASSWORD` are required).
+  To have Portainer update by itself after each image build, turn on the stack's webhook with "Re-pull image", and save its URL on GitHub as the Actions secret `PORTAINER_WEBHOOK_URL`
+  (Settings → Secrets and variables → Actions). Each image build from `main` then runs the tests, publishes the image and calls the webhook,
+  and Portainer restarts both containers on the new version. The data stays on the stack's two volumes, one for the database and one for `/data` (backups, installer).
 - **Email.** The image includes `msmtp` as `/usr/sbin/sendmail`. Set `SMTP_HOST` (and `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`) in `.env`
   and it sends through that mail relay; `SENDMAIL` is then set for you. Or leave `SMTP_HOST` empty and mount your own msmtp settings at `/etc/msmtprc`.
 - **HTTPS.** The containers speak plain http. Put a reverse proxy in front (Caddy, nginx, Traefik, Cloudflare Tunnel) that adds
@@ -121,7 +102,7 @@ Do it before anyone uses the new site: anything changed after the copy is not co
   server itself (`127.0.0.1:3000` and `127.0.0.1:3001`): point a proxy on the same server there, or a proxy running in Docker at
   `aviyo-acars-web:3000` and `aviyo-acars-api:3000` once it joins the `aviyo-acars` network (Portainer → Containers → your proxy → Join network). Don't open them to the internet (`HOST_BIND=0.0.0.0`): anyone could then fake
   `X-Forwarded-For` and get around the login limits (see the next section).
-- **The data.** The database lives in the `db` container's `vqfa-mysql` volume. `ACARS_DIR` and `BACKUP_DIR` point at `/data` on the `vqfa-data` volume, so the SQL backups and the installer survive updates. To copy the backups out:
+- **The data.** The database lives in the `db` container's own volume. `ACARS_DIR` and `BACKUP_DIR` point at the `/data` volume, so the SQL backups and the installer survive updates. To copy the backups out:
   `docker cp aviyo-acars-web:/data/backups ./backups`. Mounting a folder instead of the named volume? It must be writable by user 1000
   (`sudo chown -R 1000:1000 <folder>`).
 
@@ -134,9 +115,9 @@ or resetting a password, and the ACARS app login) read the visitor's IP from the
 exposed directly to the internet, anyone could fake that header and get around them.
 
 1. Push this folder to a GitHub repository. [CI](.github/workflows/ci.yml) tests every push. It lists the changed files in the run summary
-   and runs only the test sets they affect: logic (`npm run test:unit`), API (`test:api`), website (`test:web`), and a syntax check of `web/assets/`.
+   and runs every test (`npm test`) if they touch code, plus a syntax check of `web/assets/` if it changed.
    Doc-only pushes don't run at all, and a newer push cancels the older run. The Windows [ACARS build](.github/workflows/acars-build.yml)
-   (2x minutes) runs when `acars/` changes: its flight tests on pull requests, and the build, checks and publish on `main` or when started by hand from the Actions tab. Run the server's tests locally with `npm test`, and the ACARS app's on Windows with `cd acars && npm test`.
+   (2x minutes) runs on pull requests that change `acars/`, and publishes only when started by hand on `main` from the Actions tab. Run the server's tests locally with `npm test`, and the ACARS app's on Windows with `cd acars && npm test`.
 2. Create the service from that repo. Start command: `npm start`. Add the variables from `.env.example` in the host's dashboard.
 3. **Add a MySQL 8 database, and attach a persistent disk/volume mounted at `/data`.** Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` from the database, and `BACKUP_DIR=/data/backups`.
    Without a persistent database, every deploy starts from an empty one: all pilots, routes and PIREPs are lost.
@@ -169,7 +150,7 @@ Approved hours and points count towards rank and the bot's /mystats, but not the
 
 **Emails to pilots** (`core/emails.js`, sent by `core/notify.js`, to confirmed addresses only): a welcome email with their pilot ID when they
 confirm their email, PIREP sent for review and its outcome (accepted, not accepted, appeal accepted), vAMSYS transfer decisions, and
-inactivity reminders. The header loads the logo from `<BASE_URL>/logo.png` (`web/assets/email-logo.png`, the vQANTAS banner), so set `BASE_URL` to the real address.
+inactivity reminders. The header loads the logo from `<BASE_URL>/logo.png` (`web/assets/aviyo/email-logo.png`), so set `BASE_URL` to the real address.
 
 **Staff structure.** Admin → Staff structure (full admins, CEO, DCEO): departments (optionally with a Discord role the bot gives their position holders) and positions
 with a level (1 = top), held by a pilot. Members see the hierarchy at `/staff`. Only **Flight Operations** departments review flights
@@ -180,7 +161,7 @@ full admins stand in for them.
 **Backups.** The server saves a SQL copy of the database every day into `BACKUP_DIR` (`backups/` by default, `/data/backups` in Docker; the last 14 are kept).
 Those copies sit on the same disk, so they protect against mistakes and corruption but not against losing the disk.
 Full admins can download a fresh copy from Admin → Overview → "Download a backup now". Do that regularly and keep the file somewhere else.
-To restore, run the `.sql` file against the database with the site stopped. It drops and recreates the tables. With Docker: `docker cp aviyo-acars-web:/data/backups/<file>.sql .`, then `docker exec -i aviyo-acars-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" vqfa' < <file>.sql`.
+To restore, run the `.sql` file against the database with the site stopped. It drops and recreates the tables. With Docker: `docker cp aviyo-acars-web:/data/backups/<file>.sql .`, then `docker exec -i aviyo-acars-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < <file>.sql`.
 Backups hold no logins, so after a restore everyone logs in again and pilots generate a new API key on their dashboard (only a hash of each key is stored, so it is shown once, when made).
 
 **When something breaks.** Pilots and staff never see technical errors. They see "Something went wrong (error code 7F3A2C)"
@@ -196,7 +177,7 @@ What protects the site, and what to keep in mind when changing it:
   scripts plus, by exact address, Cloudflare Turnstile, Leaflet (`/map`) and globe.gl (`/book`). Put page behaviour in a file
   in `web/assets/` (shared bits are in `web/assets/site.js`), never `<script>...</script>` or `onclick="..."`; for an "are you sure?"
   use `postButton`'s last argument. Changing a CDN version in `web/assets/map.js` or `web/assets/book.js`? Change the policy too.
-  `npm run test:web` checks both.
+  `npm test` checks both.
 - **Text is escaped.** Pages are built with ``html`...` `` (`core/lib.js`), which escapes every value. Browser scripts use `textContent`. Discord messages escape Discord's markdown in names and other text (`core/messages.js`).
 - **CSRF.** The session cookie is `SameSite=Strict`, and any form another website submits is refused (`Sec-Fetch-Site`), the login form included.
 - **Logins.** Passwords are scrypt hashes; session tokens, email codes and reset links are stored only as sha256 hashes;
@@ -217,7 +198,7 @@ Full admins get everything and are the only ones who can change other staff.
 may decide their own flights, and only they can change their own account. Only the owner assigns the CEO and DCEO roles. Nobody else can
 change a staff position they hold, put themselves in one, or change a position at or above their own level (level 1 is the top).
 
-**Discord nicknames:** the bot sets "Name - QFA0007". In Admin › Settings the CEO/DCEO can make staff show "First name - position"
+**Discord nicknames:** the bot sets "Name - AVY0007". In Admin › Settings the CEO/DCEO can make staff show "First name - position"
 (e.g. "Alex - CEO"); each pilot can choose their own style on their Profile.
 
 **The website decides who is staff; Discord follows.** Staff access comes only from the website: tick permissions (or Full admin) at
@@ -242,7 +223,7 @@ or is auto-rejected by a review rule. It can be the same channel as the ACARS bu
 
 **Landing posts.** Set `DISCORD_FLIGHTS_WEBHOOK` to a members' channel's webhook to post each ACARS landing (pilot, route, time, aircraft, landing rate, network). Manual claims and auto-rejected flights aren't posted.
 
-## vQFA ACARS
+## Aviyo ACARS
 
 Source is in `acars/`, written in C#. It reads MSFS 2020/2024, Prepar3D and FSX (SimConnect) and X-Plane 11/12 (UDP, no plugin),
 sends positions to the live map every 20 s and files the PIREP (block time, fuel used, landing rate) after landing.
@@ -254,7 +235,7 @@ npm test           # flight logic tests (app/FlightTest.cs)
 npm run build      # -> acars/dist/aviyo-acars-setup.exe (Windows only), using AVIYO_URL from ../.env; runs the tests first
 ```
 
-It's one Windows program, `vQFA ACARS.exe`: a WebView2 window ([app/Program.cs](acars/app/Program.cs)) showing the screen
+It's one Windows program, `Aviyo ACARS.exe`: a WebView2 window ([app/Program.cs](acars/app/Program.cs)) showing the screen
 ([ui.html](acars/ui.html)), which it answers itself ([app/Engine.cs](acars/app/Engine.cs)), so there is no local web server.
 MSFS, P3D and FSX are read through FSUIPC when the pilot has it ([app/Fsuipc.cs](acars/app/Fsuipc.cs), using the
 FSUIPC Client DLL for .NET by Paul Henty, which must stay credited in the app), and otherwise through SimConnect spoken directly
@@ -270,12 +251,12 @@ Apps older than `version.txt` show "Version X is out" when they open. Upload the
 
 **Discord.** Each successful build posts the version and its changes to the staff channel (repository secret `DISCORD_STAFF_WEBHOOK`).
 Once the new version is live on the server, a full admin presses **Announce to members** in Admin › Overview: a short
-"vQFA ACARS X is out, see the website" post in the members channel (`DISCORD_MEMBERS_WEBHOOK`), once per version.
+"Aviyo ACARS X is out, see the website" post in the members channel (`DISCORD_MEMBERS_WEBHOOK`), once per version.
 Unless the Azure Artifact Signing variables are set, the app is unsigned and Windows SmartScreen warns pilots. See [acars/RELEASING.md](acars/RELEASING.md) for signing.
 
-**API address:** build with `AVIYO_API_URL` (e.g. `https://api.vqfa.co.uk`) and the app sends every API call there, while pages it opens in the browser (logging in, the installer link) stay on `AVIYO_URL`. Point that hostname at this same server and set `API_URL` to it: there only `/api/...` and `/download/...` answer, and anything else redirects to `BASE_URL`.
+**API address:** build with `AVIYO_API_URL` (e.g. `https://api.aviyo.example`) and the app sends every API call there, while pages it opens in the browser (logging in, the installer link) stay on `AVIYO_URL`. Point that hostname at this same server and set `API_URL` to it: there only `/api/...` and `/download/...` answer, and anything else redirects to `BASE_URL`.
 
-**Discord status:** while the app is open, the pilot's Discord shows they're using vQFA ACARS and, during a flight, its number, route, aircraft and phase ([app/Presence.cs](acars/app/Presence.cs), sent to the Discord app on the same PC through its local pipe by [app/DiscordIpc.cs](acars/app/DiscordIpc.cs)). It uses the Discord application `DISCORD_CLIENT_ID`, which the app reads from `/api/acars-version`, and the picture `/acars-logo.png`. If Discord isn't running, the app looks again every 2 minutes in the background without telling the pilot. Pilots turn it off in the app's Settings.
+**Discord status:** while the app is open, the pilot's Discord shows they're using Aviyo ACARS and, during a flight, its number, route, aircraft and phase ([app/Presence.cs](acars/app/Presence.cs), sent to the Discord app on the same PC through its local pipe by [app/DiscordIpc.cs](acars/app/DiscordIpc.cs)). It uses the Discord application `DISCORD_CLIENT_ID`, which the app reads from `/api/acars-version`, and the picture `/acars-logo.png`. If Discord isn't running, the app looks again every 2 minutes in the background without telling the pilot. Pilots turn it off in the app's Settings.
 
 ## Public API (no login, read-only)
 
@@ -288,15 +269,15 @@ For Discord bots or other sites. Contains no pilot data and no hidden rows.
 | `GET /api/fleet` | Active aircraft: type, registration, name |
 | `GET /api/events` | Upcoming events (and ones that started under 6 h ago) |
 | `GET /api/tours` | Active tours with their legs |
-| `GET /api/live` | vQFA flights online now (ACARS, VATSIM, IVAO) |
+| `GET /api/live` | Aviyo flights online now (ACARS, VATSIM, IVAO) |
 
 ## Discord bot API
 
-The vQFA Discord bot's `/check_user` looks pilots up here. Set `BOT_API_KEY` (32+ random characters) on the crew centre and the same value as `CREW_CENTRE_BOT_KEY` in the bot's `.env`. Unset, the endpoint answers 404. Read-only; code in `api/bot.js`.
+A Discord bot can look pilots up here, e.g. for a `/check_user` command. Set `BOT_API_KEY` (32+ random characters) on the crew centre and give the bot the same value. Unset, the endpoint answers 404. Read-only; code in `api/bot.js`.
 
 | Call | Returns |
 |---|---|
-| `GET /api/bot/pilots?q=` with `Authorization: Bearer <BOT_API_KEY>` | `{ pilots: [{pilot_id, name, rank, hours, points, flights, location, discord_id, status, staff, joined}], more }`. `q` is a pilot ID (`QFA0007`, `7`), a Discord user ID, or part of a name; up to 10 results. Never emails, passwords, API keys or 2FA. |
+| `GET /api/bot/pilots?q=` with `Authorization: Bearer <BOT_API_KEY>` | `{ pilots: [{pilot_id, name, rank, hours, points, flights, location, discord_id, status, staff, joined}], more }`. `q` is a pilot ID (`AVY0007`, `7`), a Discord user ID, or part of a name; up to 10 results. Never emails, passwords, API keys or 2FA. |
 | `GET /api/bot/linked` | `{ pilots: [{pilot_id, discord_id, suspended}] }`: every pilot who linked Discord (the bot's weekly "Pilot role but not linked" report to HR). |
 | `GET /api/bot/top?days=7` | `{ days, top: [{pilot_id, name, discord_id, hours, flights}], totals: {flights, hours, pilots} }`: top 5 by accepted hours over the last 1 to 31 days (the bot's weekly post). |
 

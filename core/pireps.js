@@ -105,9 +105,9 @@ export async function parseReport(fields, user) {
                       WHERE b.id = ? AND b.user_id = ? AND b.status = 'booked'`)
       .get(toId(fields.booking_id), user.id); // not where they are now: a jumpseat or claim during the flight mustn't block filing it
     if (!booked) await bookingGone(toId(fields.booking_id), user);
-    // The arrival moves the pilot (saveReport) before staff look, so a report can't claim a booking but fly somewhere else.
+    // Staff may have changed the route during the flight: saveReport sends it to review. The booking stays on it, so a retry can't file it twice.
     if (booked.flight !== report.flight || booked.dep !== report.dep || booked.arr !== report.arr) {
-      bad(`This report doesn't match booking ${booked.flight} ${booked.dep}–${booked.arr}. File it without the booking, or fix the flight and airports.`);
+      report.mismatch = `Doesn't match booking ${booked.flight} ${booked.dep}–${booked.arr}`;
     }
     report.booking = booked.id;
   }
@@ -143,9 +143,11 @@ const capMessage = `That's ${MAX_PIREPS_PER_DAY} flights in the last 24 hours. T
 
 export async function saveReport(user, r, source, network, proof = null) {
   if (await overCap(q, user.id)) bad(capMessage); // checked again under the lock below, for reports sent at once
+  if (r.mismatch && source === 'claim') bad(`${r.mismatch}. Claim it without the booking, or fix the flight and airports.`);
   const now = Date.now(), points = pointsFor(r), divertLimit = (await ruleSettings()).get('diverted').threshold;
   const score = source === 'acars' ? flightScore(r, JSON.parse(r.events ?? '[]'), divertLimit) : null;
   const reasons = source === 'claim' ? [{ text: 'Manual claim' }] : await reviewReasons(user, r, points, now);
+  if (r.mismatch) reasons.push({ text: r.mismatch });
   if (source !== 'acars') r.autoland = null; // a manual claim can't set it: only ACARS sees the autopilot
   // Autopilot still on at touchdown: staff review it, and the pilot must say why before booking again (booking.js openAutolandQuestion).
   if (source === 'acars' && r.autoland) reasons.push({ text: 'Autoland: the autopilot was on at touchdown' });

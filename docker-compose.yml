@@ -12,7 +12,7 @@
 # Point your reverse proxy's or tunnel's two addresses at them: crew.vqfa.co.uk → http://aviyo-acars-web:3000 and
 # api.vqfa.co.uk → http://aviyo-acars-api:3000 from a container on the aviyo-acars network (see the end of this file), or
 # 127.0.0.1:3000 and 127.0.0.1:3001 from a proxy installed on the server itself.
-# Moving an old SQLite site across? README.md, "Moving an existing SQLite site to MySQL".
+# Moving an old SQLite site across? See the top of scripts/migrate-sqlite.mjs.
 
 x-settings: &settings
   PORT: 3000

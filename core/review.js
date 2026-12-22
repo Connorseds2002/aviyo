@@ -77,7 +77,8 @@ async function airspaceEntered(user, r, now) {
 // Why this flight goes to review: a list of { text, reject }, empty = accept it. Call before the PIREP is saved ("first flight" checks).
 // r.landed_nm and r.plan (SimBrief fuel in kg) come from acarsFacts in pireps.js, worked out before this.
 export async function reviewReasons(user, r, points, now = Date.now(), roll = Math.random) {
-  if (r.dep && r.dep === r.arr) return []; // training flight
+  const scheduled = await q('SELECT 1 FROM routes WHERE dep = ? AND arr = ? AND active = 1').get(r.dep, r.arr);
+  if (scheduled && r.dep === r.arr) return []; // training flight: only on a route staff added, or anyone could file free hours
   const rules = await ruleSettings();
   const reasons = [];
   const check = (key, hit, reason) => {
@@ -91,7 +92,7 @@ export async function reviewReasons(user, r, points, now = Date.now(), roll = Ma
   check('landing', r.rate != null && Math.abs(r.rate) > rules.get('landing').threshold, `Landing ${r.rate} fpm`);
   check('aircraft', r.aircraft && !(await flownBefore('aircraft', r.aircraft)), `First flight in ${r.aircraft}`);
   check('livery', r.title && !(await flownBefore('aircraft_title', r.title)), `New livery: ${r.title}`);
-  check('route', !await q('SELECT 1 FROM routes WHERE dep = ? AND arr = ? AND active = 1').get(r.dep, r.arr), `${r.dep}–${r.arr} is not on the timetable`);
+  check('route', !scheduled, `${r.dep}–${r.arr} is not on the timetable`);
   const airspace = rules.get('airspace')?.enabled ? await airspaceEntered(user, r, now) : null;
   check('airspace', airspace, `Entered ${airspace}`);
   const event = await q('SELECT name FROM events WHERE dep = ? AND (arr IS NULL OR arr = ?) AND starts BETWEEN ? AND ?')

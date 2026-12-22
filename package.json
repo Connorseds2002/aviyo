@@ -8,9 +8,6 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test tests/*.test.js",
-    "test:api": "node --test tests/api.test.js tests/api-host.test.js tests/acars-min-version.test.js tests/bot-api.test.js tests/release-api.test.js tests/flight-messages.test.js",
-    "test:web": "node --test tests/web.test.js tests/transfers.test.js tests/staff.test.js tests/exposure.test.js tests/login-input.test.js tests/roles.test.js",
-    "test:unit": "node --test tests/unit.test.js tests/brand.test.js tests/messages.test.js tests/emails.test.js tests/contrast.test.js tests/sql-names.test.js",
     "test:acars": "npm --prefix acars test"
   },
   "dependencies": {

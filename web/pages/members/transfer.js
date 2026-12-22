@@ -4,7 +4,7 @@
 // to change something, or reject. The account works as normal the whole time; approved numbers count towards rank (totalsOf).
 import { VA_NAME } from '../../../core/brand.js';
 import { DISCORD, PREFIX } from '../../../core/config.js';
-import { q } from '../../../core/db.js';
+import { q, transaction } from '../../../core/db.js';
 import { html, bad, num, httpUrl, when } from '../../../core/lib.js';
 import { postWebhook } from '../../../core/external.js';
 import { logError } from '../../../core/errors.js';
@@ -14,14 +14,11 @@ import { transferRequested } from '../../../core/messages.js';
 export const MAX_HOURS = 100000, MAX_POINTS = 10000000;
 
 // The pilot's latest request, or null. Only one can be approved, ever.
-export const latestTransfer = async (userId) => await q('SELECT * FROM transfers WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId) ?? null;
+export const latestTransfer = async (userId, run = q) => await run('SELECT * FROM transfers WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId) ?? null;
 
 // Checks the form and saves it: a new request, or the one staff sent back for changes, which goes back to pending.
 // Throws a 400 with a message for the pilot, and then nothing is saved.
 export async function saveTransfer(user, f) {
-  const last = await latestTransfer(user.id);
-  if (last?.status === 'approved') bad('Your vAMSYS hours were already transferred.');
-  if (last?.status === 'pending') bad('Your request is already waiting for staff. You can change it if they ask you to.');
   const hours = num(f.hours, 0, MAX_HOURS), points = f.points === '' || f.points == null ? 0 : num(f.points, 0, MAX_POINTS);
   if (hours === null) bad(`Enter your vAMSYS hours, 0 to ${MAX_HOURS}.`);
   if (points === null) bad('Enter your vAMSYS points, or 0.');
@@ -30,13 +27,19 @@ export async function saveTransfer(user, f) {
   const oldId = String(f.old_id || '').trim().slice(0, 20) || null;
   const note = String(f.note || '').trim().slice(0, 500) || null;
   const t = { hours: Math.round(hours * 10) / 10, points: Math.round(points), proof, old_id: oldId, note };
-  if (last?.status === 'changes') {
-    await q(`UPDATE transfers SET hours = ?, points = ?, proof = ?, old_id = ?, note = ?, status = 'pending', created = ?
-       WHERE id = ? AND status = 'changes'`).run(t.hours, t.points, t.proof, t.old_id, t.note, Date.now(), last.id);
-  } else {
-    await q('INSERT INTO transfers (user_id, hours, points, proof, old_id, note, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(user.id, t.hours, t.points, t.proof, t.old_id, t.note, Date.now());
-  }
+  await transaction(async (tx) => { // requests sent at once take turns, so only one is saved
+    await tx('SELECT id FROM users WHERE id = ? FOR UPDATE').get(user.id);
+    const last = await latestTransfer(user.id, tx);
+    if (last?.status === 'approved') bad('Your vAMSYS hours were already transferred.');
+    if (last?.status === 'pending') bad('Your request is already waiting for staff. You can change it if they ask you to.');
+    if (last?.status === 'changes') {
+      await tx(`UPDATE transfers SET hours = ?, points = ?, proof = ?, old_id = ?, note = ?, status = 'pending', created = ?
+         WHERE id = ? AND status = 'changes'`).run(t.hours, t.points, t.proof, t.old_id, t.note, Date.now(), last.id);
+    } else {
+      await tx('INSERT INTO transfers (user_id, hours, points, proof, old_id, note, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(user.id, t.hours, t.points, t.proof, t.old_id, t.note, Date.now());
+    }
+  });
   if (DISCORD.staffWebhook) {
     postWebhook(DISCORD.staffWebhook, transferRequested(t, `${user.name} (${pilotId(user)})`)).catch(async (e) => await logError(e, 'transfer request staff alert', user.id));
   }

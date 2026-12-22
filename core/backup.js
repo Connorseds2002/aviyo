@@ -1,6 +1,6 @@
 // Database backups: a copy every day in BACKUP_DIR, plus a download for full admins. A backup is a plain SQL file that rebuilds
 // every table and fills it, so it restores with the mysql command or phpMyAdmin's Import.
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { BACKUP_DIR } from './config.js';
@@ -56,7 +56,9 @@ export async function dailyBackup(now = Date.now()) {
   const last = backups().at(-1);
   if (last && now - statSync(join(BACKUP_DIR, last)).mtimeMs < DAY) return null;
   const name = `vqfa-${new Date(now).toISOString().slice(0, 19).replaceAll(':', '-')}.sql`;
-  await copyDatabase(join(BACKUP_DIR, name));
+  const part = join(BACKUP_DIR, 'unfinished.part'); // named .sql only once complete, so a copy cut short (disk full) never counts as a backup
+  await copyDatabase(part);
+  renameSync(part, join(BACKUP_DIR, name));
   for (const old of backups().slice(0, -KEEP)) rmSync(join(BACKUP_DIR, old));
   return name;
 }

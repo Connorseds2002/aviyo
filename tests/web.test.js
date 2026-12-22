@@ -116,6 +116,7 @@ test('security: login throttle and anti-framing headers', async () => {
 
 test('backups: daily copy on start, download for full admins only', async () => {
   assert.equal(readdirSync(join(dir, 'backups')).filter((f) => f.endsWith('.sql')).length, 1, 'backup taken at start');
+  assert.ok(!readdirSync(join(dir, 'backups')).includes('unfinished.part'), 'renamed once complete');
   assert.match(await page('/admin', admin), /Download a backup now/);
   const liveKey = await apiKey(admin);
   const file = await get('/admin/backup', admin);
@@ -582,7 +583,7 @@ test('profile: preferences, holidays, network request, route map, account settin
   if (routes.length) {
     await sqlDb("UPDATE users SET location = ? WHERE email = 'prefs@x.io'", [routes[0].dep]);
     const map = await page('/profile', c);
-    assert.match(map, /<svg class="route-map"[\s\S]*href="\/world\.svg"[\s\S]*class="mine" d="M[\s\S]*Red: the routes from/);
+    assert.match(map, /<svg class="route-map"[\s\S]*href="\/world\.svg"[\s\S]*class="mine" d="M[\s\S]*Blue: the routes from/);
   }
   const world = await get('/world.svg');
   assert.equal(world.headers.get('content-type'), 'image/svg+xml');
