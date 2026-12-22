@@ -2,7 +2,7 @@
 # The ACARS desktop app (acars/) is built on Windows, not here.
 #   docker compose up -d          (see docker-compose.yml and the "Docker" section of README.md)
 # The database is MySQL, in its own container (docker-compose.yml). npm installs the MySQL driver (mysql2).
-FROM node:24-slim
+FROM node:26-slim
 
 # tini: passes Ctrl+C / `docker stop` to Node so the server stops straight away instead of being killed after 10 seconds.
 # msmtp-mta: a small /usr/sbin/sendmail that hands login-code emails to your mail relay (set SMTP_HOST, see .env.example).
