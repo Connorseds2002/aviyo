@@ -6,6 +6,7 @@ import { q, transaction } from './db.js';
 import { PERMS, BASE_URL } from './config.js';
 import { isFlightOps, isExec, isOwner } from './staff.js';
 import { sendMail } from './mail.js';
+import { checkCode } from './totp.js';
 import { HttpError, html, send, redirect } from './lib.js';
 
 const SESSION_DAYS = 30;
@@ -149,6 +150,13 @@ export async function startAppLogin(userId) {
 }
 export const endAppLogin = async (req) => await q('DELETE FROM app_logins WHERE token = ?').run(sha256(bearer(req)));
 export const endAppLogins = async (userId) => await q('DELETE FROM app_logins WHERE user_id = ?').run(userId);
+
+// Checks a 2FA code and uses it up in one step, so the same code sent twice at the same moment works once.
+export async function takeCode(user, code) {
+  const step = checkCode(user.totp_secret, code, user.totp_last);
+  return step !== null && (await q('UPDATE users SET totp_last = ? WHERE id = ? AND totp_secret = ? AND (totp_last IS NULL OR totp_last < ?)')
+    .run(step, user.id, user.totp_secret, step)).changes > 0;
+}
 
 // The email's owner has just proved it's theirs, on an account that was never confirmed: someone else may have made it.
 // Shuts every way in they could have left (the caller sets the password). 2FA stays: a reset email must not turn it off.

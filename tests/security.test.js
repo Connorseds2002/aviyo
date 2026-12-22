@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { dbFor, useServer } from './helpers.js';
 import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, dbName, form, get, page, sid, register, mailed, unlock } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
+const { ready, dbName, form, get, page, sid, register, mailed, unlock, setup2fa } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
 const db = dbFor(dbName);
 before(async () => { await ready; await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
 const resetLink = (email) => mailed(email, /reset\?token=([a-f0-9]{64})/, () => form('/forgot', { email }));
@@ -54,4 +54,14 @@ test('linking Discord or Google needs account settings opened with the password 
   assert.match(await page('/account', cookie), /Link Discord/);
   assert.match((await get('/auth/discord', cookie)).headers.get('location'), /^https:\/\/discord\.com\/oauth2/);
   assert.match((await get('/auth/discord')).headers.get('location'), /^https:\/\/discord\.com\/oauth2/, 'visitors logging in are not affected');
+});
+
+test('a 2FA code works once, even when several logins send it at the same moment', async () => {
+  const secret = await setup2fa(await register('Coder', 'coder@x.io'));
+  await db.prepare("UPDATE users SET totp_last = NULL WHERE email = 'coder@x.io'").run(); // setting 2FA up used the current code
+  const logins = [];
+  for (let i = 0; i < 8; i++) logins.push(sid(await form('/login', { email: 'coder@x.io', password: 'password1' })));
+  const code = codeAt(secret, stepNow());
+  const results = await Promise.all(logins.map((cookie) => form('/verify', { code }, cookie)));
+  assert.equal(results.filter((r) => r.status === 303).length, 1);
 });

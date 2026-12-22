@@ -6,7 +6,7 @@ import { VA_NAME } from '../../../core/brand.js';
 import { randomInt } from 'node:crypto';
 import { q } from '../../../core/db.js';
 import { html, bad, isEmail, redirect, sqlSafe, EMAIL_TAKEN } from '../../../core/lib.js';
-import { webLogin, sessionId, reserveTry, loginSucceeded, isStaff, sha256, isUnlocked } from '../../../core/auth.js';
+import { webLogin, sessionId, reserveTry, loginSucceeded, isStaff, sha256, isUnlocked, takeCode } from '../../../core/auth.js';
 import { newSecret, isSecret, checkCode, appLink } from '../../../core/totp.js';
 import { sendMail } from '../../../core/mail.js';
 import { logError } from '../../../core/errors.js';
@@ -119,11 +119,7 @@ export default {
       await syncPilot(u.id); // a pilot who joined with Discord gets the Pilot role now
       await welcome(u.id); // first confirmation only: the welcome email with their pilot ID
     } else {
-      const step = checkCode(u.totp_secret, f.code, u.totp_last);
-      if (step === null) {
-        return await appPage('That code is wrong or already used. Wait for the next one.');
-      }
-      await q('UPDATE users SET totp_last = ? WHERE id = ?').run(step, u.id);
+      if (!await takeCode(u, f.code)) return await appPage('That code is wrong or already used. Wait for the next one.');
       await q('UPDATE sessions SET totp_ok = 1 WHERE token = ?').run(sessionId(req));
     }
     await loginSucceeded(codeKey(u));
@@ -181,8 +177,7 @@ export default {
     if (!user.totp_secret) return redirect(res, '/dashboard');
     if (await isStaff(user)) bad('Staff accounts must keep 2FA on.');
     if (!await reserveTry(codeKey(user))) bad(LOCKED);
-    const step = checkCode(user.totp_secret, f.code, user.totp_last);
-    if (step === null) bad('That code is wrong or already used.');
+    if (!await takeCode(user, f.code)) bad('That code is wrong or already used.');
     await loginSucceeded(codeKey(user));
     await q('UPDATE users SET totp_secret = NULL, totp_last = NULL WHERE id = ?').run(user.id);
     redirect(res, '/dashboard');

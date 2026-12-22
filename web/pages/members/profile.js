@@ -2,8 +2,7 @@
 // flight, and (after the password and 2FA code are entered again) account settings. Only ever the logged-in pilot's own data.
 import { VA_NAME } from '../../../core/brand.js';
 import { q, transaction } from '../../../core/db.js';
-import { isStaff, checkPassword, sessionAge, reserveTry, loginSucceeded, unlockSession, isUnlocked, NO_PASSWORD } from '../../../core/auth.js';
-import { checkCode } from '../../../core/totp.js';
+import { isStaff, checkPassword, sessionAge, reserveTry, loginSucceeded, unlockSession, isUnlocked, takeCode, NO_PASSWORD } from '../../../core/auth.js';
 import { html, toId, found, when, redirect, bad, send } from '../../../core/lib.js';
 import { pilotId, totalsOf, rankOf, round1, locationOf, clearRankCache, activeRoutes } from '../../../core/data.js';
 import { airportCoords, syncRank, syncPilot, shortTitle, topPosition } from '../../../core/external.js';
@@ -232,9 +231,7 @@ export default {
       if (await sessionAge(req) > 10 * 60e3) return await fail('Log out and log in again with Discord or Google, then come back within 10 minutes.');
     } else if (!(await checkPassword(String(f.password || '').slice(0, 257), user.pass))) return await fail('That password is wrong.');
     if (user.totp_secret) {
-      const step = checkCode(user.totp_secret, f.code, user.totp_last);
-      if (step == null) return await fail('That 2FA code is wrong or was already used.');
-      await q('UPDATE users SET totp_last = ? WHERE id = ?').run(step, user.id);
+      if (!await takeCode(user, f.code)) return await fail('That 2FA code is wrong or was already used.');
     }
     await loginSucceeded(user.email);
     await unlockSession(req);
