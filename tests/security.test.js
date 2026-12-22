@@ -145,3 +145,10 @@ test('live map: updates sent in a burst keep one point of the path', async () =>
   assert.ok(sent.every((r) => r.status === 200), 'the map itself always takes them');
   assert.equal((await db.prepare("SELECT COUNT(*) n FROM track WHERE callsign = 'QFA9'").get()).n, 1);
 });
+
+test('forgot password: each network may ask 20 times in 15 minutes', async () => {
+  const ask = async (ip) => (await fetch(`${base}/forgot`, { method: 'POST', body: new URLSearchParams({ email: 'nobody@x.io' }), headers: { 'x-forwarded-for': ip } })).status;
+  const asked = await Promise.all(Array.from({ length: 21 }, () => ask('192.0.2.9')));
+  assert.equal(asked.filter((s) => s === 429).length, 1);
+  assert.equal(await ask('192.0.2.10'), 200, 'other networks are unaffected');
+});

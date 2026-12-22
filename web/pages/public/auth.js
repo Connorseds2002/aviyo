@@ -212,8 +212,10 @@ export default {
   'POST /forgot': async (req, res, user, f) => {
     const email = String(f.email || '').trim().toLowerCase();
     if (!isEmail(email)) return await forgotPage(null, 'Enter a valid email address, like name@example.com.', String(f.email || '').slice(0, 254));
+    await limitHere(req, 'forgot', 20);
     const account = await q('SELECT * FROM users WHERE email = ? AND suspended = 0').get(email);
-    if (account) await sendPasswordReset(account).catch(async (e) => await logError(e, 'sending password reset', account.id)); // same answer either way, so no code shown
+    // Not awaited, so the answer takes as long whether or not there's an account. A failure is logged; no code is shown.
+    if (account) sendPasswordReset(account).catch(async (e) => await logError(e, 'sending password reset', account.id));
     return await forgotPage("If that email has an account, we've sent it a link. Check your spam folder too.");
   },
 
