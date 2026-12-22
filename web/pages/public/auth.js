@@ -4,7 +4,7 @@ import { VA_NAME } from '../../../core/brand.js';
 import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
 import { q, transaction } from '../../../core/db.js';
 import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX, EMAIL_TAKEN } from '../../../core/lib.js';
-import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
+import { sessionId, hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
   sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked, limitHere } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
@@ -80,7 +80,7 @@ const OAUTH = {
     },
   },
 };
-const oauthStates = new Map(); // state -> { provider, userId (when linking), expires }
+const oauthStates = new Map(); // state -> { provider, userId and session (when linking), expires }
 const oauthSignups = new Map(); // token -> { provider, profile, expires }: new pilots finishing the join form
 const forget = (map) => { for (const [key, v] of map) if (v.expires < Date.now()) map.delete(key); };
 
@@ -125,7 +125,7 @@ for (const [provider, o] of Object.entries(OAUTH)) {
     await limitHere(req, 'oauth'); // each one is kept in memory for 10 minutes
     const state = randomToken();
     forget(oauthStates);
-    oauthStates.set(state, { provider, userId: user?.id ?? null, expires: Date.now() + 10 * 60e3 });
+    oauthStates.set(state, { provider, userId: user?.id ?? null, session: user && sessionId(req), expires: Date.now() + 10 * 60e3 });
     const url = `${o.authorize}?${new URLSearchParams({
       client_id: o.clientId, response_type: 'code', scope: o.scope, redirect_uri: callback, state, ...o.extra,
     })}`;
@@ -150,7 +150,10 @@ for (const [provider, o] of Object.entries(OAUTH)) {
     const set = async (id) => { for (const [c, v] of Object.entries(p.set)) await q(`UPDATE users SET ${c} = ? WHERE id = ?`).run(v, id); };
 
     if (login.userId) { // linking from account settings
-      await sqlSafe(async () => await q(`UPDATE users SET ${o.column} = ? WHERE id = ?`).run(p.id, login.userId), 'That account is already linked to another pilot. Unlink it there first.');
+      // Only while the login that started it still exists: a password reset in between ends it.
+      const { changes } = await sqlSafe(async () => await q(`UPDATE users SET ${o.column} = ? WHERE id = ? AND EXISTS (SELECT 1 FROM sessions WHERE token = ? AND user_id = users.id)`)
+        .run(p.id, login.userId, login.session), 'That account is already linked to another pilot. Unlink it there first.');
+      if (!changes) bad('Login expired. Try again.');
       await set(login.userId);
       await syncPilot(login.userId);
       return send(res, 200, continuePage('/account'));

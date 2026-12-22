@@ -5,7 +5,11 @@ import { request } from 'node:http';
 import { dbFor, useServer } from './helpers.js';
 import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, base, dbName, form, jpost, get, page, sid, register, mailed, unlock, setup2fa, api, apiKey } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
+// The test server never reaches Discord: whoever logs in there is the user named by the code.
+const FAKE_DISCORD = `data:text/javascript,${encodeURIComponent(`const real = fetch;
+globalThis.fetch = async (url, o) => !String(url).startsWith('https://discord.com/') ? real(url, o)
+  : Response.json(o.method === 'POST' ? { access_token: o.body.get('code') } : { id: o.headers.authorization.slice(7), username: 'x' });`)}`;
+const { ready, base, dbName, form, jpost, get, page, sid, register, mailed, unlock, setup2fa, api, apiKey } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678', NODE_OPTIONS: `--import ${FAKE_DISCORD}` });
 const db = dbFor(dbName);
 let admin;
 before(async () => { await ready; admin = await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
@@ -173,4 +177,18 @@ test('a password reset also ends an app that was approved but not connected yet'
   assert.match(await (await form('/acars/connect', { code }, cookie)).text(), /Connected/);
   await form('/reset', { token: await resetLink('connector@x.io'), password: 'password2' });
   assert.equal((await (await jpost('/api/connect/poll', { token })).json()).status, 'expired');
+});
+
+test('a password reset also ends a Discord link that was started but not finished', async () => {
+  const cookie = await register('Halflink', 'halflink@x.io');
+  const start = async () => new URL((await get('/auth/discord', cookie)).headers.get('location')).searchParams.get('state');
+  const finish = async (state, id) => (await get(`/auth/discord/callback?state=${state}&code=${id}`, `dstate=${state}`)).status;
+  const linked = async () => (await db.prepare("SELECT discord_id FROM users WHERE email = 'halflink@x.io'").get()).discord_id;
+  await unlock(cookie);
+  assert.equal(await finish(await start(), '1001'), 200);
+  assert.equal(await linked(), '1001', 'linking works while logged in');
+  const state = await start();
+  await form('/reset', { token: await resetLink('halflink@x.io'), password: 'password2' });
+  assert.equal(await finish(state, '1002'), 400);
+  assert.equal(await linked(), '1001');
 });
