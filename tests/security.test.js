@@ -130,3 +130,10 @@ test('unfinished logins are limited per network', async () => {
   assert.equal((await Promise.all(Array.from({ length: 101 }, () => discord('192.0.2.1')))).filter((s) => s === 429).length, 1);
   assert.equal(await passkey('192.0.2.2'), 200, 'another network is unaffected');
 });
+
+test('airport pages: weather only for airports we know', async () => {
+  await db.prepare("INSERT INTO airports (icao, name, alternates) VALUES ('YSSY', 'Sydney', 'YSCB,YMML')").run();
+  assert.equal((await get('/airport?icao=YSSY')).status, 200);
+  assert.equal((await get('/airport?icao=YMML')).status, 200, 'an alternate is linked from the page, so it opens');
+  assert.equal((await get('/airport?icao=ZZZZ')).status, 404);
+});

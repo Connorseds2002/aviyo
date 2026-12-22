@@ -2,7 +2,7 @@
 // registration and any SimBrief profile staff added. Public, like /resources.
 import { VA_NAME } from '../../../core/brand.js';
 import { q } from '../../../core/db.js';
-import { html, icao } from '../../../core/lib.js';
+import { html, icao, HttpError } from '../../../core/lib.js';
 import { activeRoutes } from '../../../core/data.js';
 import { metar, taf, ivaoAirportAtcChecked } from '../../../core/external.js';
 import { layout } from '../../views.js';
@@ -29,6 +29,10 @@ export default {
     }
     const airport = await q('SELECT * FROM airports WHERE icao = ?').get(code);
     const routes = (await activeRoutes()).filter((r) => r.dep === code || r.arr === code);
+    // Weather only for airports we know (ours, on a route, or an alternate): any code would let a script make the server fetch
+    // and keep weather for thousands of airports.
+    const known = airport || routes.length || await q("SELECT 1 FROM airports WHERE CONCAT(',', alternates, ',') LIKE ?").get(`%,${code},%`);
+    if (!known) throw new HttpError(404, `We don't fly to ${code}.`);
     const [m, t, feed] = await Promise.all([metar([code]), taf([code]), ivaoAirportAtcChecked(code).catch(() => null)]);
     const atc = feed?.atc ?? null;
     const wx = m[0] ?? null;
