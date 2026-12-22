@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { dbFor, useServer } from './helpers.js';
 import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, dbName, form, page, sid, register, mailed } = useServer(4041);
+const { ready, dbName, form, get, page, sid, register, mailed, unlock } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
 const db = dbFor(dbName);
 before(async () => { await ready; await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
 const resetLink = (email) => mailed(email, /reset\?token=([a-f0-9]{64})/, () => form('/forgot', { email }));
@@ -45,4 +45,13 @@ test('staff with a passkey must use it: a password alone cannot set up new two-f
   const secret = 'A'.repeat(32);
   assert.match(await (await form('/2fa/setup', { secret, code: codeAt(secret, stepNow()) }, cookie)).text(), /Use your passkey/);
   assert.equal((await db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(id)).totp_secret, null);
+});
+
+test('linking Discord or Google needs account settings opened with the password first', async () => {
+  const cookie = await register('Linker', 'linker@x.io');
+  assert.equal((await get('/auth/discord', cookie)).headers.get('location'), '/account');
+  await unlock(cookie);
+  assert.match(await page('/account', cookie), /Link Discord/);
+  assert.match((await get('/auth/discord', cookie)).headers.get('location'), /^https:\/\/discord\.com\/oauth2/);
+  assert.match((await get('/auth/discord')).headers.get('location'), /^https:\/\/discord\.com\/oauth2/, 'visitors logging in are not affected');
 });

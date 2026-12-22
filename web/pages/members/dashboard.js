@@ -69,15 +69,18 @@ ${user.pass === NO_PASSWORD ? '' : html`<label>Current password <span class="mut
 <label>VATSIM CID <input name="vatsim" value="${v.vatsim}" inputmode="numeric" pattern="\\d*"></label>
 <label>IVAO VID <input name="ivao" value="${v.ivao}" inputmode="numeric" pattern="\\d*"></label>
 <label>SimBrief username <input name="simbrief" value="${v.simbrief}" maxlength="40"></label>
-<button>Save</button></form>
+<button>Save</button></form></section>`;
+};
+
+// In account settings: a linked account is a way to log in, so linking one needs the password first (GET /auth/<provider>).
+const linkedSection = (user) => (DISCORD.clientId || GOOGLE.clientId ? html`<section class="card"><h2>Discord and Google</h2>
 ${DISCORD.clientId ? html`<h3>Discord</h3>${user.discord_id
     ? html`<p>Linked. Our bot gives you the Pilot role, your rank's role and any staff roles that match your account here.</p>
 ${postButton('/auth/discord/unlink', {}, 'Unlink Discord', 'alt')}`
     : html`<p>${oauthButton('discord', 'Link Discord')}</p>`}` : ''}
 ${GOOGLE.clientId ? html`<h3>Google</h3>${user.google_id
     ? html`<p>Linked. You can log in with Google.</p>${postButton('/auth/google/unlink', {}, 'Unlink Google', 'alt')}`
-    : html`<p>${oauthButton('google', 'Link Google')}</p>`}` : ''}</section>`;
-};
+    : html`<p>${oauthButton('google', 'Link Google')}</p>`}` : ''}</section>` : '');
 
 // Every vQFA ACARS app logged in to this account (auth.js app_logins). id = the stored sha256, not the app's token.
 const appsSection = async (user) => {
@@ -154,7 +157,7 @@ ${messages.length ? html`<section class="card"><h2>Messages from your flights</h
 <p class="muted">Messages you sent from ${VA_NAME} ACARS during a flight. Staff reply here and in the app.</p>
 <ul class="list">${messages.map((m) => html`<li><b>${m.label}</b> · ${m.dep} → ${m.arr} · ${when(m.created)}${m.pirep_id ? html` · PIREP #${m.pirep_id}` : html` · ${m.closed ? 'flight not filed' : 'not filed yet'}`}
 <br>${m.body}<br>${m.staff_reply ? html`<span><b>Staff:</b> ${m.staff_reply}</span>` : html`<span class="muted">Waiting for staff</span>`}</li>`)}</ul></section>` : ''}
-<section class="card"><h2>Account settings</h2><p>Passkeys, two-factor login, your API key, your data and deleting your account are in <a href="/account">account settings</a>. You'll be asked for your password (and 2FA code) first.</p></section>`);
+<section class="card"><h2>Account settings</h2><p>Passkeys, two-factor login, linking Discord or Google, your API key, your data and deleting your account are in <a href="/account">account settings</a>. You'll be asked for your password (and 2FA code) first.</p></section>`);
 }
 
 // Saves the profile form. A problem throws a 400 with a message for the pilot, and then nothing has been changed:
@@ -330,6 +333,7 @@ ${board('Hours, all time', boards[2])}${board('Points, all time', boards[3])}`);
 // The account-settings cards that need the password (and 2FA code) first: see GET /account in members/profile.js.
 export const sensitiveSections = async (user) => html`${await twoFactorSection(user)}
 ${await passkeySection(user)}
+${linkedSection(user)}
 <section class="card"><h2>ACARS API key</h2><p>${VA_NAME} ACARS logs in by itself with "Log in", so it doesn't need this. It's for other clients. Keep it secret: it files flights as you.</p>
 <p class="muted">Your key is stored scrambled, so it can't be shown again after it's made. Lost it, or think someone has seen it?
 Generate a new one: the old key stops working straight away.</p>

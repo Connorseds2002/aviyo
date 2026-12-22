@@ -5,7 +5,7 @@ import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
 import { q, transaction } from '../../../core/db.js';
 import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX } from '../../../core/lib.js';
 import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
-  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays } from '../../../core/auth.js';
+  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
 import { layout, authForm, agreeBox } from '../../views.js';
@@ -23,7 +23,7 @@ async function checkJoin(f) {
   if (!isEmail(email)) return { error: 'Enter a valid email.' };
   if (!name) return { error: 'Enter your name.' };
   if (await q('SELECT 1 FROM users WHERE email = ?').get(email)) {
-    return { error: 'That email is already registered. Log in, then link Discord or Google on your dashboard.' };
+    return { error: 'That email is already registered. Log in, then link Discord or Google in your account settings.' };
   }
   return { email, name };
 }
@@ -117,9 +117,10 @@ const oauthRoutes = {};
 for (const [provider, o] of Object.entries(OAUTH)) {
   const callback = `${BASE_URL}/auth/${provider}/callback`;
 
-  // Starts "Log in / Join with ..." (visitor) or "Link ..." (logged-in pilot, from the dashboard).
-  oauthRoutes[`GET /auth/${provider}`] = (req, res, user) => {
+  // Starts "Log in / Join with ..." (visitor) or "Link ..." (logged-in pilot, from account settings).
+  oauthRoutes[`GET /auth/${provider}`] = async (req, res, user) => {
     if (!o.clientId) throw new HttpError(404, `${provider} login is not set up`);
+    if (user && !await isUnlocked(req)) return redirect(res, '/account'); // so a stolen session can't add its own way back in
     const state = randomToken();
     forget(oauthStates);
     oauthStates.set(state, { provider, userId: user?.id ?? null, expires: Date.now() + 10 * 60e3 });
@@ -146,11 +147,11 @@ for (const [provider, o] of Object.entries(OAUTH)) {
     const p = await o.profile({ authorization: `Bearer ${tokens.access_token}` });
     const set = async (id) => { for (const [c, v] of Object.entries(p.set)) await q(`UPDATE users SET ${c} = ? WHERE id = ?`).run(v, id); };
 
-    if (login.userId) { // linking from the dashboard
+    if (login.userId) { // linking from account settings
       await sqlSafe(async () => await q(`UPDATE users SET ${o.column} = ? WHERE id = ?`).run(p.id, login.userId), 'That account is already linked to another pilot. Unlink it there first.');
       await set(login.userId);
       await syncPilot(login.userId);
-      return send(res, 200, continuePage('/dashboard'));
+      return send(res, 200, continuePage('/account'));
     }
 
     const account = await accountForProfile(o.column, p);

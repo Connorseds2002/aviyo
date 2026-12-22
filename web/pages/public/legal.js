@@ -127,7 +127,7 @@ ${h2('rights')}
 <li><b>See and download</b> everything we hold about you: use "Download my data" on your <a href="/dashboard">dashboard</a>.</li>
 <li><b>Correct</b> your profile on your dashboard, or ask us to correct anything else.</li>
 <li><b>Delete</b> your account from your dashboard.</li>
-<li><b>Withdraw consent</b> by removing your network IDs or SimBrief username, unlinking Discord or Google, or removing passkeys on your dashboard.
+<li><b>Withdraw consent</b> by removing your network IDs or SimBrief username, unlinking Discord or Google, or removing passkeys on your dashboard and in account settings.
 This doesn't affect what we did with your consent before.</li>
 <li><b>Object to or limit</b> how we use your data, by contacting us.</li>
 </ul>
