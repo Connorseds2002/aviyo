@@ -104,6 +104,11 @@ export async function hashAllowed(req) {
   return await reserveTry(`hash:${clientIp(req)}`, IP_HASHES);
 }
 
+// Requests anyone can send without logging in, that leave something behind: each network may make `max` of them in 15 minutes.
+export async function limitHere(req, what, max = 100) {
+  if (!await reserveTry(`${what}:${clientIp(req)}`, max)) throw new HttpError(429, TOO_MANY_HERE);
+}
+
 // ---------- website sessions (cookie "sid") ----------
 // The browser holds the token; the sessions table holds only its sha256, like emailed codes and reset links.
 // So a copy of the database is not a way in: nobody can turn a stored row back into a cookie.

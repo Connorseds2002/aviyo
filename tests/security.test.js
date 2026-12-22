@@ -120,3 +120,13 @@ test('broken requests get a 400 and never reach the error log', async () => {
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(await errors(), before);
 });
+
+test('unfinished logins are limited per network', async () => {
+  const from = (ip) => ({ headers: { 'x-forwarded-for': ip }, redirect: 'manual' });
+  const passkey = async (ip) => (await fetch(`${base}/api/passkey/login-options`, { method: 'POST', ...from(ip) })).status;
+  const discord = async (ip) => (await fetch(`${base}/auth/discord`, from(ip))).status;
+  const tries = await Promise.all(Array.from({ length: 101 }, () => passkey('192.0.2.1')));
+  assert.equal(tries.filter((s) => s === 429).length, 1, '100 are allowed');
+  assert.equal((await Promise.all(Array.from({ length: 101 }, () => discord('192.0.2.1')))).filter((s) => s === 429).length, 1);
+  assert.equal(await passkey('192.0.2.2'), 200, 'another network is unaffected');
+});

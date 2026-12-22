@@ -8,7 +8,7 @@ import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { BASE_URL } from '../core/config.js';
 import { q } from '../core/db.js';
 import { bad, json, sqlSafe } from '../core/lib.js';
-import { startSession, isUnlocked } from '../core/auth.js';
+import { startSession, isUnlocked, limitHere } from '../core/auth.js';
 
 const RP_ID = new URL(BASE_URL).hostname; // passkeys only work on this exact site name
 const ORIGIN = new URL(BASE_URL).origin;
@@ -48,11 +48,15 @@ function checkAnswer(f, type, userId) {
 export default {
   // Adding a passkey (logged-in pilot). The browser asks for the fingerprint / PIN, then sends us the new public key.
   // Both steps need account settings opened with the password first, so a stolen session can't add its own way back in.
-  'POST /api/passkey/add-options': async (req, res, user) => !await isUnlocked(req) ? bad('Open account settings and enter your password first.') : json(res, {
-    challenge: newChallenge(user.id), rpId: RP_ID, rpName: VA_NAME, userId: Buffer.from(`vqfa-${user.id}`).toString('base64url'),
-    name: user.email, displayName: user.name,
-    exclude: (await q('SELECT id FROM passkeys WHERE user_id = ?').all(user.id)).map((p) => p.id), // don't add the same one twice
-  }),
+  'POST /api/passkey/add-options': async (req, res, user) => {
+    if (!await isUnlocked(req)) bad('Open account settings and enter your password first.');
+    await limitHere(req, 'passkey');
+    json(res, {
+      challenge: newChallenge(user.id), rpId: RP_ID, rpName: VA_NAME, userId: Buffer.from(`vqfa-${user.id}`).toString('base64url'),
+      name: user.email, displayName: user.name,
+      exclude: (await q('SELECT id FROM passkeys WHERE user_id = ?').all(user.id)).map((p) => p.id), // don't add the same one twice
+    });
+  },
 
   'POST /api/passkey/add': async (req, res, user, f) => {
     if (!await isUnlocked(req)) bad('Open account settings and enter your password first.');
@@ -72,7 +76,10 @@ export default {
   },
 
   // Logging in: the browser lets the pilot pick one of their passkeys for this site, so no email is needed.
-  'POST /api/passkey/login-options': (req, res) => json(res, { challenge: newChallenge(null), rpId: RP_ID }),
+  'POST /api/passkey/login-options': async (req, res) => {
+    await limitHere(req, 'passkey'); // each challenge is kept in memory for 5 minutes
+    json(res, { challenge: newChallenge(null), rpId: RP_ID });
+  },
 
   'POST /api/passkey/login': async (req, res, user, f) => {
     const { authData, clientHash } = checkAnswer(f, 'webauthn.get', null);

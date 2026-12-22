@@ -125,7 +125,7 @@ async function handle(req, res) {
   if (result instanceof Raw) send(res, 200, result.text);
 }
 
-const TITLES = { 400: "That didn't work", 401: 'Please log in', 403: 'Not allowed', 404: 'Page not found', 413: 'Too large', 500: 'Something went wrong' };
+const TITLES = { 400: "That didn't work", 401: 'Please log in', 403: 'Not allowed', 404: 'Page not found', 413: 'Too large', 429: 'Too many tries', 500: 'Something went wrong' };
 
 const server = http.createServer(async (req, res) => {
   // No framing by other sites (stops clickjacking on admin buttons); no content-type guessing; don't leak URLs to other sites.

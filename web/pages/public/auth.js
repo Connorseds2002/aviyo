@@ -5,7 +5,7 @@ import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
 import { q, transaction } from '../../../core/db.js';
 import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX, EMAIL_TAKEN } from '../../../core/lib.js';
 import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
-  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked } from '../../../core/auth.js';
+  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked, limitHere } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
 import { layout, authForm, agreeBox } from '../../views.js';
@@ -122,6 +122,7 @@ for (const [provider, o] of Object.entries(OAUTH)) {
   oauthRoutes[`GET /auth/${provider}`] = async (req, res, user) => {
     if (!o.clientId) throw new HttpError(404, `${provider} login is not set up`);
     if (user && !await isUnlocked(req)) return redirect(res, '/account'); // so a stolen session can't add its own way back in
+    await limitHere(req, 'oauth'); // each one is kept in memory for 10 minutes
     const state = randomToken();
     forget(oauthStates);
     oauthStates.set(state, { provider, userId: user?.id ?? null, expires: Date.now() + 10 * 60e3 });
