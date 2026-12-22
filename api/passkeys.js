@@ -36,8 +36,8 @@ function checkAnswer(f, type, userId) {
   } catch {
     bad(FAILED);
   }
-  const challenge = challenges.get(clientData.challenge);
-  challenges.delete(clientData.challenge);
+  const challenge = challenges.get(clientData?.challenge);
+  challenges.delete(clientData?.challenge);
   if (!challenge || challenge.expires < Date.now() || challenge.userId !== userId) bad('That took too long. Try again.');
   if (clientData.type !== type || clientData.origin !== ORIGIN) bad(FAILED);
   // authenticator data: 32 bytes hash of the site name, 1 byte flags (0x01 user present, 0x04 user verified), 4 bytes counter

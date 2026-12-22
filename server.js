@@ -56,6 +56,7 @@ const CSP = [
 ].join('; ');
 
 async function handle(req, res) {
+  if (!URL.canParse(req.url, 'http://localhost')) throw new HttpError(400); // e.g. GET //
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname;
 

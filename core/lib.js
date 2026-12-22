@@ -133,21 +133,27 @@ export function redirect(res, to, headers = {}) {
 export async function readBody(req) {
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 1e6) throw new HttpError(413, 'That is too large to send (the limit is 1 MB).');
-    chunks.push(chunk);
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 1e6) throw new HttpError(413, 'That is too large to send (the limit is 1 MB).');
+      chunks.push(chunk);
+    }
+  } catch (e) {
+    throw e instanceof HttpError ? e : new HttpError(400, 'The connection closed before everything was sent.'); // the visitor went away: not our error
   }
   const raw = Buffer.concat(chunks);
   const type = req.headers['content-type'] || '';
   if (/^multipart\/form-data/i.test(type)) return parseMultipart(raw, type);
   const text = raw.toString();
   if (!type.includes('json')) return Object.fromEntries(new URLSearchParams(text));
+  let data;
   try {
-    return JSON.parse(text || '{}');
-  } catch {
-    bad('Invalid JSON');
-  }
+    // A field that is an object with its own toString or valueOf would make String(field) throw.
+    data = JSON.parse(text || '{}', (key, value) => (key === 'toString' || key === 'valueOf' ? undefined : value));
+  } catch { /* not JSON: refused below */ }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) bad('Invalid JSON');
+  return data;
 }
 
 // A form with a file ("multipart/form-data", e.g. the logo in Admin > Partners). Text fields come back as strings and a chosen

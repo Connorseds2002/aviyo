@@ -1,10 +1,11 @@
 // Account security rules, one test per rule: what must stop working when an account changes hands, and what needs the password again.
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { dbFor, useServer } from './helpers.js';
 import { codeAt, stepNow } from '../core/totp.js';
 
-const { ready, dbName, form, get, page, sid, register, mailed, unlock, setup2fa } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
+const { ready, base, dbName, form, jpost, get, page, sid, register, mailed, unlock, setup2fa } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
 const db = dbFor(dbName);
 let admin;
 before(async () => { await ready; admin = await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
@@ -97,4 +98,25 @@ test('downloading a backup needs account settings opened with the password first
   await unlock(admin);
   assert.match(await page('/admin', admin), /Download a backup now/);
   assert.equal((await get('/admin/backup', admin)).status, 200);
+});
+
+test('broken requests get a 400 and never reach the error log', async () => {
+  const errors = async () => (await db.prepare('SELECT COUNT(*) n FROM errors').get()).n;
+  const before = await errors();
+  // fetch() tidies addresses up, so this one is sent as it is
+  const status = await new Promise((ok, fail) => request({ port: new URL(base).port, path: '//' }, (res) => { res.resume(); ok(res.statusCode); }).on('error', fail).end());
+  assert.equal(status, 400);
+  for (const body of [null, 5, 'text', []]) assert.equal((await jpost('/api/connect/poll', body)).status, 400, JSON.stringify(body));
+  assert.equal((await jpost('/api/connect/poll', { token: { toString: 1, valueOf: 1 } })).status, 200);
+  const nothing = Buffer.from('null').toString('base64url');
+  assert.equal((await jpost('/api/passkey/login', { clientDataJSON: nothing })).status, 400);
+  // a visitor who leaves half way through sending a form
+  await new Promise((done) => {
+    const req = request({ port: new URL(base).port, path: '/login', method: 'POST', headers: { 'content-length': 100 } });
+    req.on('error', done);
+    req.write('email=');
+    setTimeout(() => req.destroy(new Error('left')), 100);
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await errors(), before);
 });

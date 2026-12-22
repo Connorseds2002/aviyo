@@ -295,7 +295,7 @@ ${await statistics(user)}
 
   // Every flight of the pilot's own, newest first, a page at a time.
   'GET /logbook': async (req, res, user, f) => {
-    const page = Math.max(1, Math.floor(Number(f.page)) || 1);
+    const page = Math.min(1e6, Math.max(1, Math.floor(Number(f.page)) || 1));
     const total = (await q('SELECT COUNT(*) n FROM pireps WHERE user_id = ?').get(user.id)).n;
     const rows = await q('SELECT * FROM pireps WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').all(user.id, PAGE, (page - 1) * PAGE);
     const pages = Math.max(1, Math.ceil(total / PAGE));
