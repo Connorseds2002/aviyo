@@ -86,6 +86,7 @@ test('things sent twice at the same moment: one account per email, and never wit
   assert.equal((await db.prepare("SELECT COUNT(*) n FROM users WHERE email = 'twice@x.io'").get()).n, 1);
 
   const cookie = await register('Linked', 'linked@x.io');
+  await unlock(cookie);
   for (let i = 0; i < 5; i++) {
     await db.prepare("UPDATE users SET pass = 'none', discord_id = 'd-9', google_id = 'g-9' WHERE email = 'linked@x.io'").run();
     await Promise.all([form('/auth/discord/unlink', {}, cookie), form('/auth/google/unlink', {}, cookie)]);
@@ -191,4 +192,14 @@ test('a password reset also ends a Discord link that was started but not finishe
   await form('/reset', { token: await resetLink('halflink@x.io'), password: 'password2' });
   assert.equal(await finish(state, '1002'), 400);
   assert.equal(await linked(), '1001');
+});
+
+test('unlinking Discord or Google needs account settings opened with the password first', async () => {
+  const cookie = await register('Unlinker', 'unlinker@x.io');
+  await db.prepare("UPDATE users SET discord_id = 'd-7', google_id = 'g-7' WHERE email = 'unlinker@x.io'").run();
+  const unlinkBoth = async () => [(await form('/auth/discord/unlink', {}, cookie)).status, (await form('/auth/google/unlink', {}, cookie)).status];
+  assert.deepEqual(await unlinkBoth(), [400, 400]);
+  await unlock(cookie);
+  assert.deepEqual(await unlinkBoth(), [303, 303]);
+  assert.deepEqual({ ...await db.prepare("SELECT discord_id, google_id FROM users WHERE email = 'unlinker@x.io'").get() }, { discord_id: null, google_id: null });
 });

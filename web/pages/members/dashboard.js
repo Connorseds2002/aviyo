@@ -116,7 +116,8 @@ ${await isStaff(user) ? html`<p class="muted">Staff accounts must keep 2FA on.</
 <p><a class="btn" href="/2fa/setup">Turn on 2FA</a></p>`}</section>`;
 
 // Unlinking the only way to log in would lock the pilot out (accounts made with Discord/Google have no password).
-async function unlink(user, column) {
+async function unlink(req, user, column) {
+  if (!await isUnlocked(req)) bad('Open account settings and enter your password first.');
   await removeLoginWay(user.id, 'This is your only way to log in, so it cannot be unlinked.',
     async (tx) => await tx(`UPDATE users SET ${column} = NULL WHERE id = ?`).run(user.id));
 }
@@ -276,14 +277,14 @@ ${board('Hours, all time', boards[2])}${board('Points, all time', boards[3])}`);
   },
 
   'POST /auth/discord/unlink': async (req, res, user) => {
-    await unlink(user, 'discord_id');
+    await unlink(req, user, 'discord_id');
     discordPilot(user.discord_id, null).catch(async (e) => await logError(e, 'Discord pilot role', user.id));
     await q('UPDATE users SET discord_perms = NULL, discord_roles = NULL, rank_id = NULL WHERE id = ?').run(user.id); // rank_id: a newly linked account gets its rank role
     redirect(res, '/dashboard');
   },
 
   'POST /auth/google/unlink': async (req, res, user) => {
-    await unlink(user, 'google_id');
+    await unlink(req, user, 'google_id');
     redirect(res, '/dashboard');
   },
 
