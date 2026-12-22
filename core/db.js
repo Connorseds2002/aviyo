@@ -7,7 +7,8 @@ import { DB } from './config.js';
 
 export const pool = mysql.createPool({
   host: DB.host, port: DB.port, user: DB.user, password: DB.password, database: DB.name,
-  charset: 'utf8mb4', timezone: 'Z', connectionLimit: 10, waitForConnections: true, multipleStatements: true,
+  charset: 'utf8mb4', timezone: 'Z', connectionLimit: 10, waitForConnections: true,
+  stringifyObjects: true, // an object passed as a value is only ever text, never part of the SQL. Several statements in one query are off (the default).
   supportBigNumbers: true, bigNumberStrings: false,
   // Encrypted by default. The server's own certificate is accepted unless DB_TLS_VERIFY=on: inside the stack's private network it is made locally.
   ssl: DB.tls ? { rejectUnauthorized: DB.verifyTls } : undefined,
@@ -26,7 +27,7 @@ export const q = (sql, conn = pool) => ({
   },
 });
 
-// Several statements at once (schema changes). Nothing is returned.
+// A schema change: one statement, no values. Nothing is returned.
 export const exec = async (sql, conn = pool) => { await conn.query(sql); };
 
 // Runs fn(tx) in one transaction: committed if fn finishes, rolled back if it throws. tx(sql) works like q(sql).

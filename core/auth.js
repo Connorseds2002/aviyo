@@ -71,12 +71,13 @@ If you didn't ask for this, ignore this email. Your password stays the same.`);
 // Stored in the login_failures table, so it survives restarts. server.js clears ended windows every minute.
 const MAX_FAILURES = 10;
 const LOCK_WINDOW = 15 * 60e3;
+const throttleKey = (key) => (key.length > 254 ? sha256(key) : key); // "code:" plus a very long email doesn't fit the column
 
 // Counts one try against `key` (an email, a code, or one network's hash budget) and says whether it may go ahead.
 // Every try counts, right or wrong, before its check. The count and the check are one transaction, so tries sent at the
 // same moment can't all pass before one of them has counted. loginSucceeded clears the count after a correct password or code.
-export async function reserveTry(key, max = MAX_FAILURES) {
-  const now = Date.now();
+export async function reserveTry(what, max = MAX_FAILURES) {
+  const key = throttleKey(what), now = Date.now();
   await q('DELETE FROM login_failures WHERE email = ? AND `until` < ?').run(key, now); // an ended window starts again from 1
   return await transaction(async (tx) => {
     await tx(`INSERT INTO login_failures (email, count, \`until\`) VALUES (?, 1, ?) AS new
@@ -88,7 +89,7 @@ export async function reserveTry(key, max = MAX_FAILURES) {
 }
 // Rows whose 15-minute window has ended (server.js runs this every minute).
 export const expireLoginFailures = async (now = Date.now()) => (await q('DELETE FROM login_failures WHERE `until` < ?').run(now)).changes;
-export const loginSucceeded = async (email) => await q('DELETE FROM login_failures WHERE email = ?').run(email);
+export const loginSucceeded = async (what) => await q('DELETE FROM login_failures WHERE email = ?').run(throttleKey(what));
 
 // The visitor's IP address. Behind the host's proxy (see README) that's the last X-Forwarded-For entry, which the proxy adds;
 // without a proxy anyone could write that header, so the per-network limits below need one.

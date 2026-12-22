@@ -831,3 +831,16 @@ test('network limits: IPv4 counts by address, IPv6 by its /64', async () => {
   assert.equal(networkOf('2001:db8:1::4:5:6:7'), '2001:db8:1:0::/64');
   assert.equal(networkOf('x'.repeat(500)).length, 64);
 });
+
+test('database: one statement per query, objects are only ever text, and long throttle keys fit', async () => {
+  const { q } = await import('../core/db.js');
+  const { reserveTry, loginSucceeded } = await import('../core/auth.js');
+  await assert.rejects(q('SELECT 1; SELECT 2').all());
+  assert.equal((await q('SELECT 1 AS found FROM users WHERE email = ?').get({ email: 1 })), undefined);
+  const key = `code:${'a'.repeat(254)}`;
+  assert.equal(await reserveTry(key, 1), true);
+  assert.equal(await reserveTry(key, 1), false);
+  await loginSucceeded(key);
+  assert.equal(await reserveTry(key, 1), true);
+  await loginSucceeded(key);
+});
