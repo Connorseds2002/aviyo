@@ -7,7 +7,7 @@ import { PERMS, BASE_URL } from './config.js';
 import { isFlightOps, isExec, isOwner } from './staff.js';
 import { sendMail } from './mail.js';
 import { checkCode } from './totp.js';
-import { HttpError, html, send, redirect } from './lib.js';
+import { HttpError, bad, html, send, redirect } from './lib.js';
 
 const SESSION_DAYS = 30;
 
@@ -39,8 +39,14 @@ export async function checkPassword(password, stored) {
 }
 
 // How many ways this pilot can log in: password, Discord, Google, passkeys. Removing the last one would lock them out.
-export const loginWays = async (user) => [user.pass !== NO_PASSWORD, user.discord_id, user.google_id].filter(Boolean).length
-  + (await q('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(user.id)).n;
+// Removes one with remove(tx), or refuses with `message`. The pilot's row is locked, so two removals at the same moment take turns.
+export const removeLoginWay = async (userId, message, remove) => await transaction(async (tx) => {
+  const user = await tx('SELECT pass, discord_id, google_id FROM users WHERE id = ? FOR UPDATE').get(userId);
+  const ways = [user.pass !== NO_PASSWORD, user.discord_id, user.google_id].filter(Boolean).length
+    + (await tx('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(userId)).n;
+  if (ways < 2) bad(message);
+  await remove(tx);
+});
 
 // ---------- password reset by email ----------
 // Nobody, staff included, can set someone else's password: they get a link and choose it themselves.

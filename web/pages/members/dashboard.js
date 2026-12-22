@@ -3,7 +3,7 @@ import { VA_NAME, VA_SLUG } from '../../../core/brand.js';
 import { PREFIX, DISCORD, GOOGLE } from '../../../core/config.js';
 import { q } from '../../../core/db.js';
 import { html, json, redirect, send, bad, isEmail, networkId, httpUrl, toId, sqlSafe, HttpError, EMAIL_TAKEN, when } from '../../../core/lib.js';
-import { randomToken, endSession, permsOf, isStaff, loginWays, checkPassword, sessionAge, isUnlocked, reserveTry, loginSucceeded, NO_PASSWORD, APP_DAYS, newApiKey } from '../../../core/auth.js';
+import { randomToken, endSession, permsOf, isStaff, removeLoginWay, checkPassword, sessionAge, isUnlocked, reserveTry, loginSucceeded, NO_PASSWORD, APP_DAYS, newApiKey } from '../../../core/auth.js';
 import { metar, simbriefOfp, simbriefDispatchUrl, syncPilot, discordPilot } from '../../../core/external.js';
 import { logError } from '../../../core/errors.js';
 import { parseReport, saveReport } from '../../../core/pireps.js';
@@ -117,8 +117,8 @@ ${await isStaff(user) ? html`<p class="muted">Staff accounts must keep 2FA on.</
 
 // Unlinking the only way to log in would lock the pilot out (accounts made with Discord/Google have no password).
 async function unlink(user, column) {
-  if (await loginWays(user) < 2) bad('This is your only way to log in, so it cannot be unlinked.');
-  await q(`UPDATE users SET ${column} = NULL WHERE id = ?`).run(user.id);
+  await removeLoginWay(user.id, 'This is your only way to log in, so it cannot be unlinked.',
+    async (tx) => await tx(`UPDATE users SET ${column} = NULL WHERE id = ?`).run(user.id));
 }
 
 // The dashboard. `shown` is what a save that failed had typed, and why it failed (POST /profile and POST /claim).

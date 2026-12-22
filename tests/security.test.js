@@ -73,3 +73,17 @@ test('account settings: a correct password does not reset the count of wrong 2FA
   await form('/login', { email: 'guesser@x.io', password: 'password1' }); // clears the password count
   assert.match(await (await form('/account', { password: 'password1', code: '000000' }, cookie)).text(), /Too many wrong codes/);
 });
+
+test('things sent twice at the same moment: one account per email, and never without a way to log in', async () => {
+  const joins = await Promise.all(Array.from({ length: 4 }, () => form('/register', { name: 'Twice', email: 'twice@x.io', password: 'password1', agree: 'on' })));
+  assert.deepEqual(joins.map((r) => r.status).filter((s) => s >= 500), [], 'the others get a normal message');
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM users WHERE email = 'twice@x.io'").get()).n, 1);
+
+  const cookie = await register('Linked', 'linked@x.io');
+  for (let i = 0; i < 5; i++) {
+    await db.prepare("UPDATE users SET pass = 'none', discord_id = 'd-9', google_id = 'g-9' WHERE email = 'linked@x.io'").run();
+    await Promise.all([form('/auth/discord/unlink', {}, cookie), form('/auth/google/unlink', {}, cookie)]);
+    const u = await db.prepare("SELECT discord_id, google_id FROM users WHERE email = 'linked@x.io'").get();
+    assert.ok(u.discord_id || u.google_id, 'one of the two stays');
+  }
+});

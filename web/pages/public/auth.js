@@ -3,7 +3,7 @@
 import { VA_NAME } from '../../../core/brand.js';
 import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
 import { q, transaction } from '../../../core/db.js';
-import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX } from '../../../core/lib.js';
+import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX, EMAIL_TAKEN } from '../../../core/lib.js';
 import { hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
   sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
@@ -31,9 +31,10 @@ async function checkJoin(f) {
 // The new account's session starts at the "confirm your email" step.
 async function createAccount(req, res, { email, name, pass, emailVerified = null, set = {} }) {
   const isFirstUser = !await q('SELECT 1 FROM users LIMIT 1').get(); // shortcut: first account becomes admin; fine while staff set the site up first
-  const id = (await q(`INSERT INTO users (email, name, pass, admin, apikey, created, terms_accepted, email_verified)
+  // sqlSafe: the same form sent twice at once. checkJoin passed both; the database takes one.
+  const id = (await sqlSafe(async () => await q(`INSERT INTO users (email, name, pass, admin, apikey, created, terms_accepted, email_verified)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(email, name, pass, isFirstUser ? 1 : 0, sha256(randomToken()), Date.now(), Date.now(), emailVerified)).lastInsertRowid;
+    .run(email, name, pass, isFirstUser ? 1 : 0, sha256(randomToken()), Date.now(), Date.now(), emailVerified), EMAIL_TAKEN)).lastInsertRowid;
   for (const [column, value] of Object.entries(set)) await q(`UPDATE users SET ${column} = ? WHERE id = ?`).run(value, id);
   if (emailVerified) await welcome(Number(id)); // Google already confirmed the address
   await startSession(req, res, id);
@@ -179,7 +180,7 @@ export default {
     const join = await checkJoin(f);
     if (join.error) return await finishPage(f.token, { name: f.name, email: f.email }, join.error);
     if (await q(`SELECT 1 FROM users WHERE ${OAUTH[provider].column} = ?`).get(profile.id)) bad('This account already joined. Log in instead.');
-    oauthSignups.delete(f.token);
+    if (!oauthSignups.delete(f.token)) bad('This account already joined. Log in instead.'); // sent twice at once: the first one has it
     await createAccount(req, res, {
       ...join, pass: NO_PASSWORD,
       emailVerified: profile.email && profile.email === join.email ? Date.now() : null, // Google already confirmed it
@@ -261,9 +262,15 @@ export default {
     const ok = await checkPassword(password, account?.pass ?? NO_PASSWORD);
     if (!account || !ok) return await loginPage('Wrong email or password.', null, typed);
     await loginSucceeded(email);
-    if (oldHash(account.pass)) await q('UPDATE users SET pass = ? WHERE id = ?').run(await hashPassword(password), account.id); // upgrade to the stronger cost
+    let pass = account.pass;
+    if (oldHash(pass)) { // upgrade to the stronger cost
+      pass = await hashPassword(password);
+      await q('UPDATE users SET pass = ? WHERE id = ? AND pass = ?').run(pass, account.id, account.pass);
+    }
     if (account.suspended) return await loginPage('This account is suspended. Contact staff on Discord.', null, typed);
     await syncPilot(account.id); // also repairs a role someone removed by hand
+    // The password may have been reset while this was checked: the old one must not start a session after that.
+    if (!await q('SELECT 1 FROM users WHERE id = ? AND pass = ?').get(account.id, pass)) return await loginPage('Wrong email or password.', null, typed);
     await startSession(req, res, account.id);
   },
 };
