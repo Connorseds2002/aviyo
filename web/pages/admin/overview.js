@@ -7,7 +7,7 @@ import { DISCORD, SUPPORT_URL } from '../../../core/config.js';
 import { q } from '../../../core/db.js';
 import { HttpError, html, send, redirect, bad, toId, when, found } from '../../../core/lib.js';
 import { BACKUP_DIR, copyDatabase } from '../../../core/backup.js';
-import { permsOf, need, randomToken } from '../../../core/auth.js';
+import { permsOf, need, randomToken, isUnlocked } from '../../../core/auth.js';
 import { reportTable, postButton, flightLog, flightScore, telemetryLine, commentThread } from '../../views.js';
 import { postWebhook, syncRank } from '../../../core/external.js';
 import { tellPilot, addComment, commentText, pirepComments } from '../../../core/pireps.js';
@@ -44,7 +44,7 @@ ${!DISCORD.membersWebhook ? html`<p class="muted">Set DISCORD_MEMBERS_WEBHOOK to
 }
 
 // Full admins only: the file holds every pilot's email, password hash and ACARS API key.
-async function backupCard() {
+async function backupCard(req) {
   const taken = Number(await setting('backup_downloaded', 0));
   const days = taken ? Math.floor((Date.now() - taken) / 86400000) : null;
   const latest = readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.sql')).sort().at(-1);
@@ -54,7 +54,8 @@ Latest: ${latest || 'none yet'}.</p>
 <p>That won't survive losing the disk, so download a copy now and then and keep it somewhere else.</p>
 <p class="${days !== null && days <= 30 ? 'muted' : 'error'}">${days === null ? 'No copy has been downloaded yet.'
   : `Last downloaded ${when(taken)}.`}${days === null || days > 30 ? ' Download one now and keep it off this server.' : ''}</p>
-<p><a class="btn" href="/admin/backup" download>Download a backup now</a></p></section>`;
+<p>${await isUnlocked(req) ? html`<a class="btn" href="/admin/backup" download>Download a backup now</a>`
+    : html`To download one, <a href="/account">open account settings</a> with your password first, then come back here within 10 minutes.`}</p></section>`;
 }
 
 // Changes a decided flight: accepted -> rejected, or rejected -> accepted (an appeal). text: the reason or note, kept as a staff comment.
@@ -147,7 +148,7 @@ export default {
 <div><b>${stats.pilots}</b>pilots</div><div><b>${stats.flights}</b>flights</div>
 <div><b>${Math.round(stats.mins / 60)}</b>hours</div><div><b>${stats.booked}</b>open bookings</div>
 <div><b>${stats.pending}</b>to review</div></div>
-${user.admin ? html`${await releaseCard()}${await backupCard()}${await checksCard()}` : ''}
+${user.admin ? html`${await releaseCard()}${await backupCard(req)}${await checksCard()}` : ''}
 ${transfers ? html`<section class="card"><h3>vAMSYS hours transfers waiting</h3><p>${transfers} pilot${transfers === 1 ? '' : 's'} asked for their vAMSYS hours and points.
 <a class="btn small" href="/admin/transfers">Review transfers</a></p></section>` : ''}
 ${pending ? html`<section class="card"><h3>Flights and claims to review (${pending.length})</h3>
@@ -218,6 +219,7 @@ ${rows.map((c) => html`<tr><td>${c.message}</td><td>${c.sim ?? '–'}</td><td>${
 
   'GET /admin/backup': async (req, res, user) => {
     if (!user.admin) throw new HttpError(403, 'Full admins only');
+    if (!await isUnlocked(req)) bad('Open account settings and enter your password first.');
     const path = join(tmpdir(), `vqfa-download-${randomToken()}.sql`);
     try {
       await copyDatabase(path);

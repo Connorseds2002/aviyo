@@ -6,7 +6,8 @@ import { codeAt, stepNow } from '../core/totp.js';
 
 const { ready, dbName, form, get, page, sid, register, mailed, unlock, setup2fa } = useServer(4041, { DISCORD_CLIENT_ID: '123456789012345678' });
 const db = dbFor(dbName);
-before(async () => { await ready; await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
+let admin;
+before(async () => { await ready; admin = await register('Admin', 'admin@x.io'); }); // the first account is the full admin; the tests use ordinary pilots
 const resetLink = (email) => mailed(email, /reset\?token=([a-f0-9]{64})/, () => form('/forgot', { email }));
 
 test('changing the email ends a reset link sent to the old address', async () => {
@@ -86,4 +87,14 @@ test('things sent twice at the same moment: one account per email, and never wit
     const u = await db.prepare("SELECT discord_id, google_id FROM users WHERE email = 'linked@x.io'").get();
     assert.ok(u.discord_id || u.google_id, 'one of the two stays');
   }
+});
+
+test('downloading a backup needs account settings opened with the password first', async () => {
+  await setup2fa(admin);
+  await db.prepare('UPDATE sessions SET unlocked = NULL').run();
+  assert.equal((await get('/admin/backup', admin)).status, 400);
+  assert.match(await page('/admin', admin), /open account settings<\/a> with your password first/);
+  await unlock(admin);
+  assert.match(await page('/admin', admin), /Download a backup now/);
+  assert.equal((await get('/admin/backup', admin)).status, 200);
 });
