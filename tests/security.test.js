@@ -166,3 +166,11 @@ test('a password reset also ends the old API key', async () => {
   assert.match(done, /old ACARS API key no longer works/);
   assert.equal((await api('/api/acars/bookings', key)).status, 401);
 });
+
+test('a password reset also ends an app that was approved but not connected yet', async () => {
+  const cookie = await register('Connector', 'connector@x.io');
+  const { token, code } = await (await jpost('/api/connect/start', {})).json();
+  assert.match(await (await form('/acars/connect', { code }, cookie)).text(), /Connected/);
+  await form('/reset', { token: await resetLink('connector@x.io'), password: 'password2' });
+  assert.equal((await (await jpost('/api/connect/poll', { token })).json()).status, 'expired');
+});

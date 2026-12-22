@@ -174,7 +174,10 @@ export async function startAppLogin(userId) {
   return token;
 }
 export const endAppLogin = async (req) => await q('DELETE FROM app_logins WHERE token = ?').run(sha256(bearer(req)));
-export const endAppLogins = async (userId) => await q('DELETE FROM app_logins WHERE user_id = ?').run(userId);
+export async function endAppLogins(userId) {
+  await q('DELETE FROM app_connect WHERE user_id = ?').run(userId); // first: an app whose code was typed but hasn't collected its login yet
+  await q('DELETE FROM app_logins WHERE user_id = ?').run(userId);
+}
 
 // Checks a 2FA code and uses it up in one step, so the same code sent twice at the same moment works once.
 export async function takeCode(user, code) {
