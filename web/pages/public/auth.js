@@ -218,12 +218,14 @@ export default {
     const tooWeak = passwordError(password);
     if (!tooWeak && !await hashAllowed(req)) return await resetPage(token, TOO_MANY_HERE);
     const pass = tooWeak ? null : await hashPassword(password); // hash first: no wait between the link check and its use
+    const used = 'This link has expired or was already used. Ask for a new one.';
     const account = await resetAccount(token);
-    if (!account) return await resetPage('', 'This link has expired or was already used. Ask for a new one.');
+    if (!account) return await resetPage('', used);
     if (!pass) return await resetPage(token, tooWeak);
     // Opening the emailed link also proves they own the email. 2FA (if on) is still asked at login.
-    await q('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ?')
-      .run(pass, Date.now(), account.id);
+    // Only while the link is still live: used once, and not after an email change sent at the same moment.
+    if (!(await q('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
+      .run(pass, Date.now(), account.id, account.reset_token)).changes) return await resetPage('', used);
     await welcome(account.id); // the reset link confirmed the email: their welcome, if they never had it
     await q('DELETE FROM sessions WHERE user_id = ?').run(account.id); // log out everywhere, in case the old password leaked
     await endAppLogins(account.id); // the ACARS apps too

@@ -49,7 +49,8 @@ export const RESET_MINUTES = 60;
 export async function sendPasswordReset(user) {
   if (user.reset_sent > Date.now() - 60e3) return; // at most one email a minute, so nobody can flood an inbox
   const token = randomToken();
-  await q('UPDATE users SET reset_token = ?, reset_sent = ? WHERE id = ?').run(sha256(token), Date.now(), user.id);
+  // Not if the email changed since `user` was read: the link would go to the old address.
+  if (!(await q('UPDATE users SET reset_token = ?, reset_sent = ? WHERE id = ? AND email = ?').run(sha256(token), Date.now(), user.id, user.email)).changes) return;
   await sendMail(user.email, `Reset your ${VA_NAME} password`, `To choose a new ${VA_NAME} password, open this link within ${RESET_MINUTES} minutes:
 ${BASE_URL}/reset?token=${token}
 

@@ -179,7 +179,8 @@ async function saveProfile(req, user, f) {
   }
   await q('UPDATE users SET name = ?, vatsim = ?, ivao = ?, simbrief = ? WHERE id = ?').run(name, vatsim, ivao, simbrief, user.id);
   // A new email must be confirmed before the pilot can carry on (the login goes back to the "confirm your email" step).
-  if (email !== user.email) await sqlSafe(async () => await q('UPDATE users SET email = ?, email_verified = NULL, email_code = NULL WHERE id = ?').run(email, user.id), EMAIL_TAKEN);
+  // A reset link sent to the old address ends here: opening one confirms the address (POST /reset).
+  if (email !== user.email) await sqlSafe(async () => await q('UPDATE users SET email = ?, email_verified = NULL, email_code = NULL, reset_token = NULL WHERE id = ?').run(email, user.id), EMAIL_TAKEN);
   await syncPilot(user.id); // new nickname; an unconfirmed new email loses the role until confirmed
 }
 

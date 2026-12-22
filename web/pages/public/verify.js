@@ -104,7 +104,10 @@ export default {
       if (!codeLive(u) || hash(u.email, code) !== u.email_code) {
         return await emailPage(u, codeLive(u) ? 'That code is wrong.' : 'That code has expired. Send a new one.');
       }
-      await q('UPDATE users SET email_verified = ?, email_code = NULL WHERE id = ?').run(Date.now(), u.id);
+      // Only while this code is still the live one: an email change sent at the same moment clears it.
+      if (!(await q('UPDATE users SET email_verified = ?, email_code = NULL WHERE id = ? AND email_code = ?').run(Date.now(), u.id, u.email_code)).changes) {
+        return await emailPage(u, 'That code has expired. Send a new one.');
+      }
       await syncPilot(u.id); // a pilot who joined with Discord gets the Pilot role now
       await welcome(u.id); // first confirmation only: the welcome email with their pilot ID
     } else {
@@ -135,7 +138,7 @@ export default {
     // Only for typos right after joining: otherwise a stolen password would be enough to swap in the thief's email.
     if (!newAccount(u)) return await emailPage(u, 'To change the email on an older account, contact staff.');
     if (u.email_code_sent > Date.now() - 60e3) return await emailPage(u, 'Please wait a minute before changing the email.'); // no email flooding
-    await sqlSafe(async () => await q('UPDATE users SET email = ?, email_code = NULL WHERE id = ?').run(email, u.id), EMAIL_TAKEN);
+    await sqlSafe(async () => await q('UPDATE users SET email = ?, email_code = NULL, reset_token = NULL WHERE id = ?').run(email, u.id), EMAIL_TAKEN);
     redirect(res, '/verify'); // sends a code to the new address
   },
 
