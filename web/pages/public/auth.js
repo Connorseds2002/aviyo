@@ -234,8 +234,9 @@ export default {
     // Opening the emailed link also proves they own the email. 2FA (if on) is still asked at login.
     // Only while the link is still live: used once, and not after an email change sent at the same moment.
     const saved = await transaction(async (tx) => {
-      if (!(await tx('UPDATE users SET pass = ?, reset_token = NULL, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
-        .run(pass, Date.now(), account.id, account.reset_token)).changes) return false;
+      // A new API key as well: whoever had the old password could have read the old one.
+      if (!(await tx('UPDATE users SET pass = ?, reset_token = NULL, apikey = ?, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
+        .run(pass, sha256(randomToken()), Date.now(), account.id, account.reset_token)).changes) return false;
       if (!account.email_verified) await closeOldWays(tx, account.id);
       return true;
     });
@@ -245,7 +246,9 @@ export default {
     await endAppLogins(account.id); // the ACARS apps too
     await loginSucceeded(account.email);
     return await layout('Password changed', null, html`<section class="card narrow"><h1>Password changed</h1>
-<p>You can now <a href="/login">log in</a> with your new password.</p></section>`);
+<p>You can now <a href="/login">log in</a> with your new password.</p>
+<p>We logged you out everywhere, and your old ACARS API key no longer works.</p>
+<p>Think someone else got in? After logging in, open <b>account settings</b> and remove any passkey, Discord or Google link you don't recognise.</p></section>`);
   },
 
   'GET /login': async (req, res, user) => await loginPage(null, user),

@@ -158,3 +158,11 @@ test('joining with Discord or Google: each network may try 20 times in 15 minute
   const tries = await Promise.all(Array.from({ length: 21 }, join));
   assert.deepEqual([tries.filter((s) => s === 400).length, tries.filter((s) => s === 429).length], [20, 1]);
 });
+
+test('a password reset also ends the old API key', async () => {
+  const key = await apiKey(await register('Resetter', 'resetter@x.io'));
+  assert.equal((await api('/api/acars/bookings', key)).status, 200);
+  const done = await (await form('/reset', { token: await resetLink('resetter@x.io'), password: 'password2' })).text();
+  assert.match(done, /old ACARS API key no longer works/);
+  assert.equal((await api('/api/acars/bookings', key)).status, 401);
+});
