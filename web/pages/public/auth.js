@@ -5,7 +5,7 @@ import { BASE_URL, DISCORD, GOOGLE, TURNSTILE } from '../../../core/config.js';
 import { q, transaction } from '../../../core/db.js';
 import { HttpError, bad, isEmail, html, redirect, send, sqlSafe, passwordError, PASSWORD_MIN, PASSWORD_MAX, EMAIL_TAKEN } from '../../../core/lib.js';
 import { sessionId, hashPassword, checkPassword, oldHash, randomToken, startSession, continuePage, reserveTry, loginSucceeded, NO_PASSWORD,
-  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isUnlocked, limitHere } from '../../../core/auth.js';
+  sendPasswordReset, sha256, RESET_MINUTES, secureCookie, hashAllowed, TOO_MANY_HERE, endAppLogins, closeOldWays, isStaff, isUnlocked, limitHere } from '../../../core/auth.js';
 import { getJSON, syncPilot, verifyTurnstile } from '../../../core/external.js';
 import { welcome } from '../../../core/notify.js';
 import { layout, authForm, agreeBox } from '../../views.js';
@@ -101,13 +101,14 @@ export async function accountForProfile(column, p) {
   // Google confirmed they own this email, so link it to the account with that email.
   const account = await q('SELECT * FROM users WHERE email = ?').get(p.email);
   if (!account) return null;
+  const staff = await isStaff(account);
   const mine = await transaction(async (tx) => {
     // Locked and read again: it must still have this email when it's linked.
     const now = await tx('SELECT email, email_verified FROM users WHERE id = ? FOR UPDATE').get(account.id);
     if (now?.email !== account.email) return false;
     if (!now.email_verified) { // someone else may have registered this email first
-      await closeOldWays(tx, account.id);
-      await tx('UPDATE users SET pass = ?, email_verified = ?, totp_secret = NULL, totp_last = NULL WHERE id = ?').run(NO_PASSWORD, Date.now(), account.id);
+      await closeOldWays(tx, account.id, staff);
+      await tx('UPDATE users SET pass = ?, email_verified = ? WHERE id = ?').run(NO_PASSWORD, Date.now(), account.id);
     }
     await tx(`UPDATE users SET ${column} = ? WHERE id = ?`).run(p.id, account.id);
     return true;
@@ -237,11 +238,12 @@ export default {
     if (!pass) return await resetPage(token, tooWeak);
     // Opening the emailed link also proves they own the email. 2FA (if on) is still asked at login.
     // Only while the link is still live: used once, and not after an email change sent at the same moment.
+    const staff = await isStaff(account);
     const saved = await transaction(async (tx) => {
       // A new API key as well: whoever had the old password could have read the old one.
       if (!(await tx('UPDATE users SET pass = ?, reset_token = NULL, apikey = ?, email_verified = coalesce(email_verified, ?) WHERE id = ? AND reset_token = ?')
         .run(pass, sha256(randomToken()), Date.now(), account.id, account.reset_token)).changes) return false;
-      if (!account.email_verified) await closeOldWays(tx, account.id);
+      if (!account.email_verified) await closeOldWays(tx, account.id, staff);
       return true;
     });
     if (!saved) return await resetPage('', used);

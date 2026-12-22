@@ -187,11 +187,12 @@ export async function takeCode(user, code) {
 }
 
 // The email's owner has just proved it's theirs, on an account that was never confirmed: someone else may have made it.
-// Shuts every way in they could have left (the caller sets the password). 2FA stays: a reset email must not turn it off.
-export async function closeOldWays(tx, userId) {
+// Shuts every way in they could have left (the caller sets the password). An account changing its email is unconfirmed too, so an
+// email alone never turns off a second factor: 2FA stays, and staff's passkeys (`staff`: isStaff, read before the transaction).
+export async function closeOldWays(tx, userId, staff) {
   await tx(`UPDATE users SET discord_id = NULL, discord_perms = NULL, discord_roles = NULL, rank_id = NULL, google_id = NULL,
     reset_token = NULL, apikey = ? WHERE id = ?`).run(sha256(randomToken()), userId);
-  for (const table of ['passkeys', 'sessions', 'app_logins', 'app_connect']) await tx(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+  for (const table of ['sessions', 'app_logins', 'app_connect', ...(staff ? [] : ['passkeys'])]) await tx(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }
 
 // The app sends "Authorization: Bearer <token>": an app login, or the pilot's API key (dashboard, for other clients).

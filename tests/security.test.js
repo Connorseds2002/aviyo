@@ -53,6 +53,21 @@ test('staff with a passkey must use it: a password alone cannot set up new two-f
   assert.equal((await db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(id)).totp_secret, null);
 });
 
+test('a reset link sent to a new address that is not confirmed yet leaves staff their 2FA and passkey', async () => {
+  const cookie = await register('Movingstaff', 'before@x.io');
+  const secret = await setup2fa(cookie);
+  const { id } = await db.prepare("SELECT id FROM users WHERE email = 'before@x.io'").get();
+  await db.prepare("UPDATE users SET perms = 'users', totp_last = NULL WHERE id = ?").run(id);
+  await db.prepare("INSERT INTO passkeys (id, user_id, public_key, alg, name, created) VALUES ('pk-3', ?, 'x', -7, 'Phone', 1)").run(id);
+  await unlock(cookie, codeAt(secret, stepNow()));
+  await form('/profile', { name: 'Movingstaff', email: 'after@x.io', current_password: 'password1' }, cookie);
+  await form('/reset', { token: await resetLink('after@x.io'), password: 'password2' });
+  const user = await db.prepare('SELECT email, email_verified, totp_secret FROM users WHERE id = ?').get(id);
+  assert.ok(user.email_verified);
+  assert.deepEqual([user.email, user.totp_secret], ['after@x.io', secret]);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(id)).n, 1);
+});
+
 test('linking Discord or Google needs account settings opened with the password first', async () => {
   const cookie = await register('Linker', 'linker@x.io');
   assert.equal((await get('/auth/discord', cookie)).headers.get('location'), '/account');

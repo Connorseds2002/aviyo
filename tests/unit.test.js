@@ -36,18 +36,24 @@ test('Discord/Google: an unconfirmed account with the same email is wiped before
   const { accountForProfile } = await import('../web/pages/public/auth.js');
   const { q } = await import('../core/db.js');
   // someone registered the victim's email first, with their own password, Discord link, 2FA and ACARS key
-  await q(`INSERT INTO users (email, name, pass, apikey, created, discord_id, totp_secret)
-     VALUES ('victim@gmail.com', 'Squatter', 'salt:hash', 'oldkey', 1, 'attacker-discord', 'SECRET')`).run();
+  await q(`INSERT INTO users (id, email, name, pass, apikey, created, discord_id, totp_secret)
+     VALUES (500, 'victim@gmail.com', 'Squatter', 'salt:hash', 'oldkey', 1, 'attacker-discord', 'SECRET')`).run();
   await q(`INSERT INTO passkeys (id, user_id, public_key, alg, name, created) SELECT 'old-passkey', id, 'x', -7, 'Old', 1 FROM users WHERE email = 'victim@gmail.com'`).run();
   const account = await accountForProfile('google_id', { id: 'g-1', email: 'victim@gmail.com' });
   assert.equal(account.google_id, 'g-1');
   assert.ok(account.email_verified, 'Google confirmed the email');
-  assert.deepEqual([account.pass, account.discord_id, account.totp_secret], ['none', null, null], 'every way the squatter had in is gone');
+  assert.deepEqual([account.pass, account.discord_id], ['none', null], 'every way the squatter had in is gone');
+  assert.equal(account.totp_secret, 'SECRET', 'an email alone never turns 2FA off');
   assert.notEqual(account.apikey, 'oldkey');
   assert.equal((await q("SELECT COUNT(*) n FROM passkeys WHERE user_id = ?").get(account.id)).n, 0, 'their passkey too');
   assert.equal((await accountForProfile('google_id', { id: 'g-1', email: null })).id, account.id, 'next time: found by Google id');
   assert.equal(await accountForProfile('discord_id', { id: 'd-unknown', email: null }), null, 'unknown Discord account: new pilot');
   assert.equal(await accountForProfile('google_id', { id: 'g-2', email: 'victim@gmáil.com' }), null, 'not a plain email address');
+  // staff waiting to confirm a new address keep their passkey, their second factor
+  await q("INSERT INTO users (email, name, pass, apikey, created, perms) VALUES ('moving@x.io', 'Staff', 'salt:hash', 'key-m', 1, 'users')").run();
+  await q("INSERT INTO passkeys (id, user_id, public_key, alg, name, created) SELECT 'staff-passkey', id, 'x', -7, 'Phone', 1 FROM users WHERE email = 'moving@x.io'").run();
+  const moving = await accountForProfile('google_id', { id: 'g-3', email: 'moving@x.io' });
+  assert.equal((await q('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?').get(moving.id)).n, 1);
 });
 
 test('external: one shared fetch, last good value when down, small OFP', async () => {
