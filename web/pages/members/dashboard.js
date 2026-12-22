@@ -62,7 +62,7 @@ const profileSection = (user, typed = null, error = '') => {
 ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
 <form method="post" action="/profile" class="stack">
 <label>Name <input name="name" value="${v.name}" required maxlength="60"></label>
-<label>Email <span class="muted">(changing it means confirming the new one with a code)</span>
+<label>Email <span class="muted">(changing it means confirming the new one with a code${user.totp_secret ? '; open account settings first, for your 2FA code' : ''})</span>
  <input name="email" type="email" value="${v.email}" required autocomplete="email"></label>
 ${user.pass === NO_PASSWORD ? '' : html`<label>Current password <span class="muted">(only needed to change your email)</span>
  <input name="current_password" type="password" autocomplete="current-password"></label>`}
@@ -179,6 +179,7 @@ async function saveProfile(req, user, f) {
       if (!(await checkPassword(String(f.current_password || '').slice(0, 257), user.pass))) bad('To change your email, enter your current password.');
       await loginSucceeded(user.email);
     }
+    if (user.totp_secret && !await isUnlocked(req)) bad('To change your email, open account settings first (it asks for your 2FA code), then change it here within 10 minutes.');
     if (await q('SELECT 1 FROM users WHERE email = ? AND id != ?').get(email, user.id)) bad(EMAIL_TAKEN);
   }
   await q('UPDATE users SET name = ?, vatsim = ?, ivao = ?, simbrief = ? WHERE id = ?').run(name, vatsim, ivao, simbrief, user.id);

@@ -237,7 +237,8 @@ test('login steps: email code, 2FA app code, email change', async () => {
   // changing email sends them back to confirm the new address
   assert.match(await (await form('/profile', { name: 'New', email: 'thief@x.io' }, again)).text(), /current password/, 'a session alone cannot change the email');
   assert.match(await (await form('/profile', { name: 'New', email: 'thief@x.io', current_password: 'wrong1234' }, again)).text(), /current password/);
-  await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, again);
+  assert.match(await (await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, again)).text(), /open account settings first/, '2FA on: the password alone is not enough');
+  assert.equal((await form('/profile', { name: 'New', email: 'n2@x.io', current_password: 'password1' }, c)).status, 303, 'account settings are open in this one');
   assert.equal((await get('/dashboard', again)).headers.get('location'), '/verify');
   await form('/verify', { code: await emailCode(again, 'n2@x.io') }, again);
   assert.equal((await get('/dashboard', again)).status, 200);
